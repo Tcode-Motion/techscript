@@ -1,3 +1,4 @@
+import argparse
 import os
 import subprocess
 import sys
@@ -5,12 +6,20 @@ import sys
 
 def print_header():
     print("===================================================")
-    print("   TechScript 2.0 Example Verification Script")
+    print("   TechScript 2.1.0 Example Verification Script")
     print("===================================================")
     print()
 
 
-def find_tsc_binary():
+def find_tsc_binary(explicit_bin=None):
+    if explicit_bin:
+        if not os.path.exists(explicit_bin):
+            print(f"[ERROR] Specified tsc binary not found: {explicit_bin}")
+            sys.exit(1)
+        print(f"Using binary: {explicit_bin}")
+        print()
+        return explicit_bin
+
     tsc_path = os.path.join("target", "release", "tsc.exe")
     if not os.path.exists(tsc_path):
         tsc_path = os.path.join("target", "release", "tsc")
@@ -96,8 +105,12 @@ def run_example_verification_suite(tsc_path, examples_dir="examples"):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Verify all TechScript examples.")
+    parser.add_argument("--bin", dest="bin_path", default=None, help="Path to tsc binary")
+    args = parser.parse_args()
+
     print_header()
-    tsc_path = find_tsc_binary()
+    tsc_path = find_tsc_binary(args.bin_path)
     success = run_example_verification_suite(tsc_path)
     if not success:
         sys.exit(1)

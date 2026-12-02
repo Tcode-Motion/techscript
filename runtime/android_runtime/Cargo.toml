@@ -1,10 +1,10 @@
-[package]
+﻿[package]
 name    = "techscript_android_runtime"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2021"
 license = "Apache-2.0"
 description = """
-TechScript AppForge — Rust native Android runtime.
+TechScript AppForge â€” Rust native Android runtime.
 Implements android_main() via NativeActivity (android-activity crate).
 Compiles to libts_android.so via Android NDK.
 Zero Java/Kotlin application code required.
@@ -15,12 +15,12 @@ Zero Java/Kotlin application code required.
 name       = "ts_android"
 crate-type = ["cdylib"]
 
-# ─────────────────────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # Core dependencies
-# ─────────────────────────────────────────────────────────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 [target.'cfg(target_os = "android")'.dependencies]
 # android-activity: provides android_main() entry point via NativeActivity
-# This is the Rust equivalent of ANativeActivity — no Java needed.
+# This is the Rust equivalent of ANativeActivity â€” no Java needed.
 android-activity = { version = "0.6", features = ["native-activity"] }
 ndk              = { version = "0.9", default-features = false }
 ndk-sys          = "0.6"
@@ -30,7 +30,7 @@ jni              = "0.22"
 log         = "0.4"
 android_log = "0.1"
 
-# JSON — parse TechScript compiled app_spec.json from assets
+# JSON â€” parse TechScript compiled app_spec.json from assets
 serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -50,5 +50,5 @@ techscript_errors      = { path = "../../compiler/errors" }
 techscript_ast         = { path = "../../compiler/ast" }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
-# For host builds (testing on desktop) — stub logging
+# For host builds (testing on desktop) â€” stub logging
 env_logger = { version = "0.11", optional = true }

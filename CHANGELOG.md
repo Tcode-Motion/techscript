@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.1.0] — 2026-12-02 — **TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release**
+
+> **Release Tag:** `v2.1.0`  
+> **Release Name:** `TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release`  
+> **License:** Apache License 2.0  
+
+### Added
+
+- **Rust Architecture Lessons (`RUST_LESSONS.md`)**: Documented memory-model (`Rc<RefCell<...>>` vs `DummyGC`), compiler-layering, `rustc_errors`-style diagnostics, and CI gating rules from studying `rust-lang/rust`.
+- **List Concatenation (`+`)**: Added `List + List` concatenation in the bytecode VM (`Opcode::Add`) and tree-walking interpreter.
+- **Unified `length(x)` & `collections.length(x)`**: Implemented `length` once in `techscript_runtime::native_function::runtime_value_length` (plus `runtime/builtins` for the interpreter) for lists, strings, and maps; removed `len` alias.
+- **Error & Warning Reference (`docs/errors.md`)**: Documented all compiler, semantic, DSL, and VM diagnostic codes (`E0001`–`E1050`, `W0001`–`W0015`, `TSW1001`–`TSI3001`).
+- **Release CI Gate**: `.github/workflows/release.yml` now runs `cargo test --workspace` and `verify_all_examples.py` against the release binary before publishing.
+
+### Fixed
+
+- **Lexer String Interpolation Parity**: Unified `lex_recovered()` string-interpolation dispatch with `lex()` for plain `"..."` and `$"..."` strings.
+- **Void Return Stack Balance**: Fixed `TerminatorKind::Return(None)` in `compiler/bytecode/src/lowering.rs` and `Opcode::Return` in `runtime/vm/src/executor.rs` so `Opcode::Return` never pops below `frame.base_pointer`.
+- **Removed Misleading `TSW1007`/`TSW1008` Deprecations**: Retired `TSW1007` (`if` → `when`) and `TSW1008` (`while` → `repeat`) so the compiler never advises invalid syntax.
+- **Descriptive `VMError::TypeError` Diagnostics**: Replaced bare `"mismatched"` and `"non-callable"` messages with explicit operation names and operand types (e.g., `cannot add list and int with '+'`).
+- **WebForge & AppForge CLI**: Fixed WebForge build mode banner (`Development` vs `Production`), stripped literal quotes from `<title>`, labeled starter template pages in scaffold `README.md`, added `.tech` support to `tsc build`, and routed `tsc new app` to AppForge project scaffolding.
+- **Documentation & URLs**: Updated `INSTALLATION.md` to `v2.1.0` and corrected `README.md` to reflect the stack-based VM, VM-only release status, and verified `66/66` example pass rate.
+
+---
+
 ## [2.0.1] — 2026-10-27 — **TechScript 2.0.1 — Language Spec Lock & Mobile Release**
 
 > **Release Tag:** `v2.0.1`  

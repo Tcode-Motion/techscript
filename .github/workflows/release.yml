@@ -1,4 +1,4 @@
-name: TechScript 2.0.0 Multi-Platform Release
+name: TechScript 2.1.0 Multi-Platform Release
 
 on:
   push:
@@ -10,8 +10,28 @@ permissions:
   contents: write
 
 jobs:
+  release-gate:
+    name: Release Gate (Workspace Tests & 66/66 Examples)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run full workspace test suite
+        run: cargo test --workspace < /dev/null
+
+      - name: Build release tsc binary
+        run: cargo build --release -p techscript_cli --bin tsc
+
+      - name: Verify all examples (must pass 100%)
+        run: python3 verify_all_examples.py --bin target/release/tsc
+
   build-release-matrix:
     name: Build ${{ matrix.release_name }}
+    needs: release-gate
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -20,21 +40,21 @@ jobs:
           # Windows x86_64
           - os: windows-latest
             target: x86_64-pc-windows-msvc
-            release_name: techscript-2.0.0-windows-x86_64
+            release_name: techscript-2.1.0-windows-x86_64
             archive_ext: zip
             bin_ext: .exe
 
           # Linux x86_64
           - os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
-            release_name: techscript-2.0.0-linux-x86_64
+            release_name: techscript-2.1.0-linux-x86_64
             archive_ext: tar.gz
             bin_ext: ''
 
           # Linux aarch64 (ARM64)
           - os: ubuntu-latest
             target: aarch64-unknown-linux-gnu
-            release_name: techscript-2.0.0-linux-aarch64
+            release_name: techscript-2.1.0-linux-aarch64
             archive_ext: tar.gz
             bin_ext: ''
             cross: true
@@ -42,21 +62,21 @@ jobs:
           # macOS Intel (x86_64)
           - os: macos-latest
             target: x86_64-apple-darwin
-            release_name: techscript-2.0.0-macos-x86_64
+            release_name: techscript-2.1.0-macos-x86_64
             archive_ext: tar.gz
             bin_ext: ''
 
           # macOS Apple Silicon (ARM64)
           - os: macos-latest
             target: aarch64-apple-darwin
-            release_name: techscript-2.0.0-macos-aarch64
+            release_name: techscript-2.1.0-macos-aarch64
             archive_ext: tar.gz
             bin_ext: ''
 
           # Android Termux (aarch64-linux-android)
           - os: ubuntu-latest
             target: aarch64-linux-android
-            release_name: techscript-2.0.0-termux-aarch64
+            release_name: techscript-2.1.0-termux-aarch64
             archive_ext: tar.gz
             bin_ext: ''
             cross: true
@@ -105,12 +125,12 @@ jobs:
           cat << 'EOF' > "$STAGE_DIR/RELEASE_MANIFEST.txt"
           TechScript Release Manifest
           ===========================
-          Version: 2.0.0
-          Name: TechScript 2.0.0 — Stable Release
+          Version: 2.1.0
+          Name: TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release
           Target: ${{ matrix.target }}
           Release Name: ${{ matrix.release_name }}
           License: Apache-2.0
-          Verification: 12/12 Conformance Tests Verified
+          Verification: Workspace Tests + 66/66 Examples Verified
           EOF
           
           # Create Archive
@@ -127,7 +147,7 @@ jobs:
           path: ${{ matrix.release_name }}.${{ matrix.archive_ext }}
 
   publish-github-release:
-    name: Publish TechScript 2.0.0 Release
+    name: Publish TechScript 2.1.0 Release
     needs: build-release-matrix
     runs-on: ubuntu-latest
     steps:
@@ -151,23 +171,15 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v3
         with:
-          name: "TechScript 2.0.0 — Stable Release"
+          name: "TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release"
           tag_name: ${{ github.ref_name }}
           files: |
             dist/*
             dist/SHA256SUMS.txt
           body: |
-            # TechScript 2.0.0 — Stable Release
+            # TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release
             
-            TechScript 2.0.0 is the official stable release of the TechScript programming language and WebForge full-stack framework under the Apache License 2.0.
-            
-            ## 🌟 Key Highlights
-            
-            - **WebForge Framework**: Complete declarative web development in native TechScript (`.txs`). Reactive UI, client single-page routing, and full-stack integration with zero node_modules.
-            - **Custom 3D CAD & CSG Modeling Engine**: Embedded WebGL canvas and Three.js integration with real-time Binary Space Partitioning booleans (union, subtract, intersect) and instant browser-side exports (GLTF, OBJ, STL).
-            - **Zero-Dependency SQLite Persistence**: Built-in declarative `database` and `table` schemas with dynamic `/api/<table_name>` REST endpoints and live client-side data binding.
-            - **High-Performance Rust Compiler**: Complete lexer, parser, semantic analyzer, bytecode VM, and LLVM backend.
-            - **Comprehensive Conformance Verification**: 12/12 end-to-end tests passing covering all language, web, and framework subsystems.
+            TechScript 2.1.0 brings the shipped compiler, stack-based VM, WebForge/AppForge CLI, and documentation into full compliance with the locked canonical syntax specification (`is`, `becomes`, `constant`, `to`, `if ...:`, `repeat N times:`, plain `"..."` interpolation).
             
             ## 📦 Download Packages & Checksums
             
@@ -175,12 +187,12 @@ jobs:
             
             | Platform | Architecture | Package |
             | :--- | :--- | :--- |
-            | Windows 10/11 | x86_64 | `techscript-2.0.0-windows-x86_64.zip` |
-            | Linux | x86_64 | `techscript-2.0.0-linux-x86_64.tar.gz` |
-            | Linux | aarch64 | `techscript-2.0.0-linux-aarch64.tar.gz` |
-            | macOS | aarch64 (Apple Silicon) | `techscript-2.0.0-macos-aarch64.tar.gz` |
-            | macOS | x86_64 (Intel) | `techscript-2.0.0-macos-x86_64.tar.gz` |
-            | Android Termux | aarch64 | `techscript-2.0.0-termux-aarch64.tar.gz` |
+            | Windows 10/11 | x86_64 | `techscript-2.1.0-windows-x86_64.zip` |
+            | Linux | x86_64 | `techscript-2.1.0-linux-x86_64.tar.gz` |
+            | Linux | aarch64 | `techscript-2.1.0-linux-aarch64.tar.gz` |
+            | macOS | aarch64 (Apple Silicon) | `techscript-2.1.0-macos-aarch64.tar.gz` |
+            | macOS | x86_64 (Intel) | `techscript-2.1.0-macos-x86_64.tar.gz` |
+            | Android Termux | aarch64 | `techscript-2.1.0-termux-aarch64.tar.gz` |
             
             ## 🚀 Getting Started
             

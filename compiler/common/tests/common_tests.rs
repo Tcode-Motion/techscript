@@ -783,7 +783,7 @@ fn version_string_is_not_empty() {
 #[test]
 fn version_string_matches_cargo() {
     // The version should match the crate's Cargo.toml version
-    assert_eq!(TECHSCRIPT_VERSION, "2.2.0");
+    assert_eq!(TECHSCRIPT_VERSION, env!("CARGO_PKG_VERSION"));
 }
 
 #[test]

@@ -231,8 +231,7 @@ impl Callable for RangeNative {
         }
         let start = args[0].try_into_int()?;
         let end = args[1].try_into_int()?;
-        let final_end = end.saturating_add(1);
-        let list = (start..final_end).map(RuntimeValue::Int).collect::<Vec<_>>();
+        let list = (start..end).map(RuntimeValue::Int).collect::<Vec<_>>();
         Ok(RuntimeValue::List {
             items: std::rc::Rc::new(std::cell::RefCell::new(list)),
             is_const: false,

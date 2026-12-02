@@ -116,3 +116,16 @@ say person.name
 say person.skills[0]
 person.age becomes 21
 ```
+
+
+---
+
+## v2.2.0 Language & Stdlib Decisions
+
+- **Remainder (`%`)**: Matches Rust `%` semantics (sign of the dividend, e.g., `-7 % 3 == -1`, `7 % -3 == 1`), raising `DivisionByZero` (`E1010`) on `0` or `0.0`.
+- **Lexical Closures**: Nested `to` functions and lambdas capture and mutate outer local variables lexically across both VM and interpreter.
+- **`show` Alias**: Outside WebForge `website`/`page` DSL blocks, `show <expr>` (and `show message <expr>`) aliases `say <expr>`.
+- **Unicode Strings**: `length(s)` returns Unicode scalar character count (`s.chars().count()`), and `s[i]` / `s[a..b]` index/slice by Unicode scalar character.
+- **String Brace Escapes**: Literal braces in strings can be escaped as `\{` / `\}` or `{{` / `}}`.
+- **Structural Equality**: `==` and `!=` compare lists, maps, and tuples structurally by value.
+- **Random & Args**: `random.random()` returns a float in `[0.0, 1.0)`, `random.range(min, max)` returns an integer in `[min, max]`, and `env.args` is a `List` of CLI arguments always readable without an `Environment` capability grant.

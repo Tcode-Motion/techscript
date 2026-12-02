@@ -161,6 +161,7 @@ mod tests {
             max_recursion_depth: 1000,
             enable_assertions: true,
             capabilities: caps,
+            policy: None,
         });
 
         // Test alert with quotes and special characters to ensure escaping/encoding safety
@@ -189,6 +190,7 @@ mod tests {
             max_recursion_depth: 1000,
             enable_assertions: true,
             capabilities: HashSet::new(), // Deny all capabilities including Process
+            policy: None,
         });
 
         let result = alert.call(&mut ctx, vec![RuntimeValue::Str("Test alert".to_string())]);

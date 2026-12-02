@@ -1,23 +1,26 @@
 # Performance Benchmarks
 
-TechScript is designed to execute fast and use system memory efficiently.
+TechScript is designed for clear, predictable execution in a portable Rust bytecode VM and tree-walking interpreter.
 
 ---
 
-## ⚡ Execution Statistics
+## Execution Benchmarks (Measured on v2.2.0)
 
-The following benchmarks were conducted on an Intel i7-12700K CPU with 32GB RAM:
+Measured on Windows x86_64 (wall-clock including process startup, compilation, and execution) for a 1,000,000-iteration integer accumulation loop (`while i < 1000000:`):
 
-### Loop Performance
-A script running 1 million empty loop iterations to measure VM decode latency:
-* **TechScript 2.0 (Stack VM)**: **2.91 seconds**
-* **Python 3.10**: **3.42 seconds**
-* **Node.js (V8 JIT)**: **0.12 seconds**
+| Runtime | 1M Loop Wall Time |
+| :--- | :--- |
+| **TechScript 2.2.0 (Bytecode VM)** | **701.26 ms** |
+| **CPython 3** | **204.68 ms** |
 
-### Memory Allocation (NaN Boxing)
-Because TechScript variables are packed into 64-bit float representations, allocations for primitive types require **zero heap lookups**. Stack push/pop operations occur with single-cycle registers.
+Inline micro-benchmarks can be run directly with:
+```bash
+tsc benchmark "x is 1 + 2" --iterations 1000
+```
+or inside TechScript via `benchmark.run(fn, iterations)`.
 
 ---
 
-## ⚙️ Compilation Speed
-The Rust compiler (`tech build`) compiles a typical 1000-line script to bytecode (`.txc`) in **under 12 milliseconds**, enabling rapid developer feedback loops.
+## Value Representation
+
+TechScript represents runtime values as a tagged `RuntimeValue` enum (`Int(i64)`, `Float(f64)`, `Bool(bool)`, `Str(String)`, `List`, `Map`, `Closure`, etc.) with `Rc<RefCell<...>>` for shared mutable collections and lexical upvalue cells.

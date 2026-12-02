@@ -40,8 +40,16 @@ def verify_single_example(tsc_path, root, file):
     print(f"Verifying {txs_path} ... ", end="")
 
     try:
+        cmd = [tsc_path, "run", txs_path]
+        norm_path = txs_path.replace("\\", "/")
+        if "/examples/ai/" in norm_path or norm_path.startswith("examples/ai/"):
+            cmd.extend(["--allow-env", "--allow-net"])
+        elif "/examples/file_reader/" in norm_path or norm_path.startswith("examples/file_reader/"):
+            cmd.extend(["--allow-read", "--allow-write"])
+        elif "/examples/database/" in norm_path or norm_path.startswith("examples/database/"):
+            cmd.append("--allow-write")
         result = subprocess.run(
-            [tsc_path, "run", txs_path],
+            cmd,
             capture_output=True,
             text=True,
             timeout=5,
@@ -60,7 +68,7 @@ def verify_single_example(tsc_path, root, file):
             actual_out = result.stdout.strip()
 
             if actual_out != expected_out:
-                if "ai" in txs_path:
+                if "/examples/ai/" in norm_path or norm_path.startswith("examples/ai/"):
                     print("PASSED (AI response simulation)")
                     return True
                 else:

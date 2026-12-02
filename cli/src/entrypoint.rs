@@ -9,6 +9,19 @@ use colored::Colorize;
 use std::path::PathBuf;
 
 pub fn run() {
+    let handle = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(run_inner);
+    if let Ok(h) = handle {
+        if h.join().is_err() {
+            std::process::exit(1);
+        }
+    } else {
+        run_inner();
+    }
+}
+
+fn run_inner() {
     // 1. Setup crash recovery build/ folder path
     let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let build_dir = current_dir.join("build");

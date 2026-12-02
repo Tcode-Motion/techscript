@@ -12,7 +12,8 @@ Every diagnostic emitted by the TechScript compiler, bytecode VM, and CLI carrie
 | `E0010` | Trailing underscore in numeric literal (e.g., `42_`). |
 | `E0011` | Empty numeric literal after base prefix (e.g., `0x`). |
 | `E0012` | Invalid digit for numeric base (e.g., `0b102`). |
-| `E0021` | Unterminated string literal or trailing backslash escape inside string. |
+| `E0013` | Integer literal is out of range for 64-bit signed integer (`i64`). |
+| `E0021` | Unterminated string literal, trailing backslash escape, or unclosed `{` in f-string (hint: escape literal braces as `\{` or `{{`). |
 
 ---
 

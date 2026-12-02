@@ -114,6 +114,7 @@ impl SymbolTable {
         add("url");
         add("system");
         add("benchmark");
+        add("collections");
         add("toml");
         add("database");
         add("graphics");

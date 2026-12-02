@@ -28,6 +28,8 @@ jobs:
 
       - name: Verify all examples (must pass 100%)
         run: python3 verify_all_examples.py --bin target/release/tsc
+        env:
+          RUST_MIN_STACK: 8388608
 
   build-release-matrix:
     name: Build ${{ matrix.release_name }}

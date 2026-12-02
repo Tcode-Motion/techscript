@@ -204,6 +204,7 @@ fn test_sys_module_sandboxing() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: HashSet::new(), // Deny all capabilities!
+        policy: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -262,6 +263,7 @@ fn test_sys_module_granted() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -424,6 +426,7 @@ fn test_web_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     });
 
     let start = web.exports.get("start").unwrap();
@@ -532,6 +535,7 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: HashSet::new(),
+    policy: None,
     });
 
     let get = http.exports.get("get").unwrap();
@@ -572,6 +576,7 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     });
 
     let res = get
@@ -638,6 +643,7 @@ fn test_system_diagnostics_and_process_execution() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     });
 
     // 1. CPU, memory, and disk diagnostics
@@ -861,6 +867,7 @@ fn test_database_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     });
 
     let connect = db.exports.get("connect").unwrap();
@@ -1349,6 +1356,7 @@ fn test_sys_read_file_benchmark() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

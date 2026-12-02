@@ -587,6 +587,21 @@ fn resolve_local_imports(
 
     for stmt in std::mem::take(&mut program.statements) {
         if let Statement::Import(ref imp) = stmt {
+            let mod_dot = imp
+                .path
+                .iter()
+                .map(|i| i.name.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
+            let is_stdlib = {
+                let reg = techscript_stdlib::StdlibRegistry::new();
+                reg.get_module(&format!("std.{}", mod_dot)).is_some()
+                    || reg.get_module(&mod_dot).is_some()
+            };
+            if is_stdlib {
+                new_statements.push(stmt);
+                continue;
+            }
             let rel = imp
                 .path
                 .iter()

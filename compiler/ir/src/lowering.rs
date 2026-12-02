@@ -934,10 +934,20 @@ impl LoweringContext {
             Expression::Range(range) => {
                 let start = self.lower_expression(&range.start);
                 let end = self.lower_expression(&range.end);
+                let one = Value::Const(LiteralVal::Int(1));
+                let inc_end = self.builder.emit_instruction(
+                    Op::BinaryOp {
+                        op: techscript_syntax::TokenKind::Plus,
+                        left: end,
+                        right: one,
+                    },
+                    IRType::Int64,
+                    range.span,
+                );
                 let temp = self.builder.emit_instruction(
                     Op::Call {
                         callee: Value::Global(crate::types::GlobalId(998)), // native "range" global slot
-                        args: vec![start, end],
+                        args: vec![start, Value::Temp(inc_end)],
                     },
                     IRType::List,
                     range.span,

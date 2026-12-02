@@ -182,6 +182,7 @@ fn test_assertion_errors() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: std::collections::HashSet::new(),
+        policy: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

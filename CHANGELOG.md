@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.2.0] — 2026-12-02 — **TechScript 2.2.0 — Correctness, Closures, Diagnostics & Sandboxing**
+
+> **Release Tag:** `v2.2.0`  
+> **Release Name:** `TechScript 2.2.0 — Correctness, Closures, Diagnostics & Sandboxing`  
+> **License:** Apache License 2.0  
+
+### Added
+
+- **Lexical Closures & Nested Functions**: Added `AllocCell`, `LoadCell`, `StoreCell`, `LoadUpvalue`, `StoreUpvalue`, `Capture`, and `MakeClosure` across IR, bytecode, and VM so nested `to` functions and lambdas capture and mutate outer locals identically to the interpreter.
+- **Option (B) Capability Sandboxing**: Standalone scripts default to read-only `FileSystem` confined to the script's canonicalized directory (`..` and symlinks resolved via nearest existing ancestor); writes (including SQLite files), `Network`, `Environment`, and `Process` are denied by default with actionable `--allow-*` / `techscript.toml` diagnostics, while `env.args` is always readable. Added `--allow-read`, `--allow-write`, `--allow-net`, `--allow-env`, `--allow-run`, and `--allow-all` flags to `tsc run`.
+- **Local Modules & Aliases**: Added `use <mod> as <alias>` parsing, IR lowering, interpreter binding, and local `.txs` file module resolution.
+- **Real Looping HTTP Server & Benchmarks**: `http.listen(port, handler)` now loops over incoming HTTP/1.1 connections and invokes TechScript functions/closures via `RuntimeContext::call_value`; `benchmark.run(fn, [iterations])` and `tsc benchmark "code" --iterations N` execute real timed iterations.
+- **Stdlib & String Completeness**: Added `math.max` / `math.min`, `random.random()` (0-arg `[0.0, 1.0)`) and `random.range(min, max)`, `env.args` as a `List`, Unicode scalar indexing `s[i]` / `s[a..b]` and char-count `length(s)`, `\{` and `{{` string brace escapes with `E0021` help, and structural `==` / `!=` for collections in the VM.
+- **Regression Suite**: Added `cli/tests/v220_regression_tests.rs` covering all Phase 1–4 fixes across both VM and interpreter.
+
+### Fixed
+
+- **Remainder (`%`) Operator**: Wired `Opcode::Mod` in the VM and `%` in the interpreter with Rust dividend-sign semantics and `DivisionByZero` on `0`/`0.0`.
+- **Globals & Default Parameters in VM**: Fixed global variable reads/writes inside functions, user function precedence over stdlib aliases (e.g. `to get():`), and default parameter evaluation in IR lowering.
+- **Short-Circuit Logical Operators**: Lowered `and`/`&&` and `or`/`||` via conditional-jump basic blocks in IR so RHS is not evaluated when short-circuited.
+- **Integer Overflow & Hybrid Syntax**: Emitted `E0013` on 64-bit integer literal overflow and rejected hybrid `to foo(x) do:` syntax.
+- **VM `try/catch` & Runtime Diagnostics**: Unified VM exception unwinding for `DivisionByZero`, `TypeError`, and `RuntimeException`, emitted `Op::EndTry` on `break`/`continue` exiting `try` blocks, attached source spans to `VMError`, unified `StackOverflow`, added `len` → `length` suggestion, and aliased `show <expr>` to `say` outside WebForge DSL blocks.
+- **WebForge Minimal `dist/`**: Removed hardcoded TechScript-website routes and mock API endpoints from `tsc build` `dist/` output.
+
+---
+
 ## [2.1.0] — 2026-12-02 — **TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release**
 
 > **Release Tag:** `v2.1.0`  

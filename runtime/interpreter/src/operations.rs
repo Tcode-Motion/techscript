@@ -96,7 +96,16 @@ pub fn eval_binary(
 ) -> Result<RuntimeValue, RuntimeError> {
     match op {
         "+" => match (&left, &right) {
-            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Int(i1 + i2)),
+            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => {
+                let sum = i1.checked_add(*i2).ok_or_else(|| {
+                    RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation("Integer overflow in '+'".to_string()),
+                        None,
+                        None,
+                    )
+                })?;
+                Ok(RuntimeValue::Int(sum))
+            }
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Float(f1 + f2)),
             (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(*i as f64 + f)),
             (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f + *i as f64)),
@@ -124,7 +133,16 @@ pub fn eval_binary(
             )),
         },
         "-" => match (left, right) {
-            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Int(i1 - i2)),
+            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => {
+                let diff = i1.checked_sub(i2).ok_or_else(|| {
+                    RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation("Integer overflow in '-'".to_string()),
+                        None,
+                        None,
+                    )
+                })?;
+                Ok(RuntimeValue::Int(diff))
+            }
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Float(f1 - f2)),
             (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(i as f64 - f)),
             (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f - i as f64)),
@@ -138,7 +156,16 @@ pub fn eval_binary(
             )),
         },
         "*" => match (left, right) {
-            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Int(i1 * i2)),
+            (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => {
+                let prod = i1.checked_mul(i2).ok_or_else(|| {
+                    RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation("Integer overflow in '*'".to_string()),
+                        None,
+                        None,
+                    )
+                })?;
+                Ok(RuntimeValue::Int(prod))
+            }
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Float(f1 * f2)),
             (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(i as f64 * f)),
             (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f * i as f64)),
@@ -198,7 +225,14 @@ pub fn eval_binary(
                     None,
                 ));
             }
-            Ok(RuntimeValue::Int(i1 / i2))
+            let quot = i1.checked_div(i2).ok_or_else(|| {
+                RuntimeError::new(
+                    RuntimeErrorKind::InvalidOperation("Integer overflow in '//'".to_string()),
+                    None,
+                    None,
+                )
+            })?;
+            Ok(RuntimeValue::Int(quot))
         }
         "**" => {
             let (f1, f2) = match (left, right) {
@@ -256,12 +290,12 @@ pub fn eval_binary(
         "<" => match (left, right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Bool(i1 < i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Bool(f1 < f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => {
-                Ok(RuntimeValue::Bool((i as f64) < f))
-            }
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => {
-                Ok(RuntimeValue::Bool(f < (i as f64)))
-            }
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Bool(
+                techscript_runtime::value::cmp_int_float(i, f) == Some(std::cmp::Ordering::Less),
+            )),
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Bool(
+                techscript_runtime::value::cmp_int_float(i, f) == Some(std::cmp::Ordering::Greater),
+            )),
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "numbers".to_string(),
@@ -274,12 +308,14 @@ pub fn eval_binary(
         "<=" => match (left, right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Bool(i1 <= i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Bool(f1 <= f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => {
-                Ok(RuntimeValue::Bool((i as f64) <= f))
-            }
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => {
-                Ok(RuntimeValue::Bool(f <= (i as f64)))
-            }
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Bool(matches!(
+                techscript_runtime::value::cmp_int_float(i, f),
+                Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+            ))),
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Bool(matches!(
+                techscript_runtime::value::cmp_int_float(i, f),
+                Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+            ))),
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "numbers".to_string(),
@@ -292,12 +328,12 @@ pub fn eval_binary(
         ">" => match (left, right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Bool(i1 > i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Bool(f1 > f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => {
-                Ok(RuntimeValue::Bool((i as f64) > f))
-            }
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => {
-                Ok(RuntimeValue::Bool(f > (i as f64)))
-            }
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Bool(
+                techscript_runtime::value::cmp_int_float(i, f) == Some(std::cmp::Ordering::Greater),
+            )),
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Bool(
+                techscript_runtime::value::cmp_int_float(i, f) == Some(std::cmp::Ordering::Less),
+            )),
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "numbers".to_string(),
@@ -310,12 +346,14 @@ pub fn eval_binary(
         ">=" => match (left, right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Bool(i1 >= i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Bool(f1 >= f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => {
-                Ok(RuntimeValue::Bool((i as f64) >= f))
-            }
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => {
-                Ok(RuntimeValue::Bool(f >= (i as f64)))
-            }
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Bool(matches!(
+                techscript_runtime::value::cmp_int_float(i, f),
+                Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+            ))),
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Bool(matches!(
+                techscript_runtime::value::cmp_int_float(i, f),
+                Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+            ))),
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "numbers".to_string(),

@@ -166,6 +166,7 @@ pub struct StdlibModule {
     pub name: String,
     pub version: String,
     pub exports: HashMap<String, Rc<dyn Callable>>,
+    pub constants: HashMap<String, RuntimeValue>,
     pub required_capabilities: Vec<Capability>,
 }
 
@@ -277,23 +278,21 @@ impl StdlibRegistry {
         let mut std_map = IndexMap::with_capacity(self.modules.len());
         for (name, module) in &self.modules {
             if let Some(sub_name) = name.strip_prefix("std.") {
-                let mut module_map = IndexMap::with_capacity(module.exports.len());
+                let mut module_map =
+                    IndexMap::with_capacity(module.exports.len() + module.constants.len());
                 for (func_name, func) in &module.exports {
                     module_map.insert(func_name.clone(), RuntimeValue::Function(Rc::clone(func)));
                 }
+                for (const_name, const_val) in &module.constants {
+                    module_map.insert(const_name.clone(), const_val.clone());
+                }
                 std_map.insert(
                     sub_name.to_string(),
-                    RuntimeValue::Map {
-                        entries: Rc::new(RefCell::new(module_map)),
-                        is_const: true,
-                    },
+                    RuntimeValue::new_module_map(sub_name, module_map),
                 );
             }
         }
-        RuntimeValue::Map {
-            entries: Rc::new(RefCell::new(std_map)),
-            is_const: true,
-        }
+        RuntimeValue::new_module_map("std", std_map)
     }
 
     fn register_defaults(&mut self) {

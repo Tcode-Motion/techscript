@@ -1,0 +1,9 @@
+entries is []
+i is 0
+while i < 1000:
+    collections.push(entries, {"cat": "food", "amt": i % 50})
+    i becomes i + 1
+total is 0
+for e in entries:
+    total becomes total + e.amt
+say total

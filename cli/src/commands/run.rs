@@ -17,12 +17,15 @@ use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default)]
 pub struct RunPermissions {
-    pub allow_read: Option<String>,
-    pub allow_write: Option<String>,
+    pub allow_read: bool,
+    pub allow_read_path: Option<String>,
+    pub allow_write: bool,
+    pub allow_write_path: Option<String>,
     pub allow_net: bool,
     pub allow_env: bool,
     pub allow_run: bool,
     pub allow_all: bool,
+    pub script_args: Vec<String>,
 }
 
 fn find_manifest_dir(start: &Path) -> Option<PathBuf> {
@@ -33,6 +36,7 @@ fn find_manifest_dir(start: &Path) -> Option<PathBuf> {
     };
     loop {
         if cur.join("techscript.toml").exists()
+            || cur.join("tech.toml").exists()
             || cur.join("webforge.toml").exists()
             || cur.join("appforge.toml").exists()
         {
@@ -261,7 +265,8 @@ fn run_once(
         }),
         ..Default::default()
     };
-    let config_mgr = ConfigManager::load(Some(current_dir), None, &cli_cfg)?;
+    let proj_root = find_manifest_dir(path);
+    let config_mgr = ConfigManager::load(proj_root.as_deref(), None, &cli_cfg)?;
     let cache = BuildCache::load(&current_dir.join("build").join(".tsc-cache"))?;
     let artifacts = ArtifactManager::new(current_dir);
     let events = EventBus::new();
@@ -286,7 +291,7 @@ fn run_once(
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or(current_dir)
         .to_path_buf();
-    let mut policy = if let Some(proj_root) = find_manifest_dir(path) {
+    let mut policy = if let Some(proj_root) = proj_root {
         techscript_runtime::context::CapabilityPolicy::from_manifest(
             proj_root,
             &config_mgr.effective.capabilities,
@@ -301,14 +306,20 @@ fn run_once(
         policy.allow_env = true;
         policy.allow_process = true;
     } else {
-        if let Some(ref p) = perms.allow_read {
+        if perms.allow_read {
+            policy.allow_all_read = true;
+        }
+        if let Some(ref p) = perms.allow_read_path {
             if p == "*" {
                 policy.allow_all_read = true;
             } else {
                 policy.read_roots.push(PathBuf::from(p));
             }
         }
-        if let Some(ref p) = perms.allow_write {
+        if perms.allow_write {
+            policy.allow_all_write = true;
+        }
+        if let Some(ref p) = perms.allow_write_path {
             if p == "*" {
                 policy.allow_all_write = true;
             } else {
@@ -338,9 +349,15 @@ fn run_once(
     if policy.allow_process {
         rt_caps.insert(techscript_runtime::context::Capability::Process);
     }
+    let script_args = if perms.script_args.is_empty() {
+        vec![path.to_string_lossy().to_string()]
+    } else {
+        perms.script_args.clone()
+    };
     pipeline.runtime_config = Some(techscript_runtime::context::RuntimeConfig {
         capabilities: rt_caps,
         policy: Some(policy),
+        script_args: Some(script_args),
         ..Default::default()
     });
 

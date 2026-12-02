@@ -72,6 +72,7 @@ fn process_run(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(res_map)),
         is_const: false,
+                module_name: None,
     })
 }
 
@@ -196,6 +197,7 @@ impl StdlibRegistry {
                 name: "std.process".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Process],
             },
         );

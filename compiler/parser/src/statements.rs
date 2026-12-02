@@ -243,6 +243,25 @@ impl<'a> Parser<'a> {
         } else {
             let start_pos = self.peek().span.start;
             let mut expr = self.parse_expression(techscript_syntax::Precedence::None, reporter)?;
+            if let techscript_ast::Expression::Binary(bin) = &expr {
+                if bin.op == "is"
+                    && matches!(
+                        *bin.left,
+                        techscript_ast::Expression::Index(_)
+                            | techscript_ast::Expression::Member(_)
+                    )
+                {
+                    expr = techscript_ast::Expression::Assignment(
+                        techscript_ast::AssignmentExpr::new(
+                            self.next_id(),
+                            bin.left.clone(),
+                            "is".to_string(),
+                            bin.right.clone(),
+                            bin.span,
+                        ),
+                    );
+                }
+            }
             // v1.0.8 permits the readable one-argument call `greet "World"`.
             if matches!(expr, techscript_ast::Expression::Identifier(_))
                 && matches!(

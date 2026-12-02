@@ -1,0 +1,6 @@
+total is 0
+i is 0
+while i < 1000000:
+    total becomes total + i
+    i becomes i + 1
+say total

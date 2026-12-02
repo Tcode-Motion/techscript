@@ -5,4 +5,8 @@ to summarize(task, done_count, total_count):
     percent is (done_count * 100) / total_count
     return "Task '{task}': {percent}% complete ({done_count}/{total_count})"
 
-say summarize("Build TechScript Language", 10, 10)
+task_name is "Build TechScript Language"
+if length(env.args) > 1:
+    task_name becomes env.args[1]
+
+say summarize(task_name, 10, 10)

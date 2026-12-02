@@ -27,6 +27,7 @@ impl StdlibRegistry {
                     let future = RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(fut_map)),
                         is_const: false,
+                module_name: None,
                     };
 
                     let fut_clone = future.clone();
@@ -54,6 +55,7 @@ impl StdlibRegistry {
                 name: "std.async".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -79,6 +81,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(fut_map)),
                         is_const: false,
+                module_name: None,
                     })
                 },
             }),
@@ -90,6 +93,7 @@ impl StdlibRegistry {
                 name: "std.future".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -105,9 +109,11 @@ impl StdlibRegistry {
                 name: "make_channel".to_string(),
                 arity: 0,
                 callback: |ctx, _args| {
-                    let (tx, rx) = std::sync::mpsc::channel::<RuntimeValue>();
-                    let tx_id = ctx.resources.borrow_mut().insert(tx);
-                    let rx_id = ctx.resources.borrow_mut().insert(rx);
+                    let (tx, rx) = std::sync::mpsc::channel::<techscript_runtime::value::SharedValue>();
+                    let mut resources = ctx.resources.lock().unwrap();
+                    let tx_id = resources.insert(tx);
+                    let rx_id = resources.insert(rx);
+                    drop(resources);
                     // ⚡ Bolt Performance Optimization: Pre-allocated IndexMap capacity to avoid re-hashing during insertion.
                     let mut map = IndexMap::with_capacity(2);
                     map.insert("_tx_handle".to_string(), RuntimeValue::Int(tx_id as i64));
@@ -115,6 +121,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(map)),
                         is_const: false,
+                module_name: None,
                     })
                 },
             }),
@@ -133,11 +140,15 @@ impl StdlibRegistry {
                             .cloned()
                             .unwrap_or(RuntimeValue::Null)
                             .try_into_int()? as u32;
-                        let resources = ctx.resources.borrow();
-                        if let Some(tx) =
-                            resources.get::<std::sync::mpsc::Sender<RuntimeValue>>(handle_id)
+                        let shared_val =
+                            techscript_runtime::value::SharedValue::from_runtime(&args[1])?;
+                        let resources = ctx.resources.lock().unwrap();
+                        if let Some(tx) = resources
+                            .get::<std::sync::mpsc::Sender<techscript_runtime::value::SharedValue>>(
+                                handle_id,
+                            )
                         {
-                            tx.send(args[1].clone()).ok();
+                            tx.send(shared_val).ok();
                         }
                     }
                     Ok(RuntimeValue::Null)
@@ -158,12 +169,14 @@ impl StdlibRegistry {
                             .cloned()
                             .unwrap_or(RuntimeValue::Null)
                             .try_into_int()? as u32;
-                        let resources = ctx.resources.borrow();
-                        if let Some(rx) =
-                            resources.get::<std::sync::mpsc::Receiver<RuntimeValue>>(handle_id)
+                        let resources = ctx.resources.lock().unwrap();
+                        if let Some(rx) = resources
+                            .get::<std::sync::mpsc::Receiver<techscript_runtime::value::SharedValue>>(
+                                handle_id,
+                            )
                         {
                             if let Ok(val) = rx.recv() {
-                                return Ok(val);
+                                return Ok(val.into_runtime());
                             }
                         }
                     }
@@ -178,6 +191,7 @@ impl StdlibRegistry {
                 name: "std.channel".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

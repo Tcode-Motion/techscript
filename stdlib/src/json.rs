@@ -50,6 +50,7 @@ impl StdlibRegistry {
                 name: "std.json".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -170,6 +171,7 @@ pub fn parse_json_value(v: serde_json::Value) -> RuntimeValue {
             RuntimeValue::Map {
                 entries: Rc::new(RefCell::new(entries)),
                 is_const: false,
+                module_name: None,
             }
         }
     }
@@ -225,6 +227,7 @@ mod tests {
         let map_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(map_entries)),
             is_const: false,
+                module_name: None,
         };
         assert_eq!(
             stringify_value(&map_val).unwrap(),
@@ -238,6 +241,7 @@ mod tests {
         let nested_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(nested_map_entries)),
             is_const: false,
+                module_name: None,
         };
         assert_eq!(
             stringify_value(&nested_val).unwrap(),
@@ -292,7 +296,10 @@ mod tests {
 
         // Test Object
         let map_val = parse_json_value(json!({"key1": 100, "key2": "value2"}));
-        if let RuntimeValue::Map { entries, is_const } = map_val {
+        if let RuntimeValue::Map {
+            entries, is_const, ..
+        } = map_val
+        {
             assert!(!is_const);
             let entries_ref = entries.borrow();
             assert_eq!(entries_ref.len(), 2);

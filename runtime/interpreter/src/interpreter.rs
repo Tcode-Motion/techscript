@@ -74,6 +74,9 @@ impl Interpreter {
             for (func_name, func) in &module.exports {
                 module_map.insert(func_name.clone(), RuntimeValue::Function(Rc::clone(func)));
             }
+            for (const_name, const_val) in &module.constants {
+                module_map.insert(const_name.clone(), const_val.clone());
+            }
             if short_name == "env" {
                 let args_list: Vec<RuntimeValue> = self
                     .ctx
@@ -92,10 +95,7 @@ impl Interpreter {
             }
             self.env.borrow_mut().define(
                 short_name.to_string(),
-                RuntimeValue::Map {
-                    entries: Rc::new(RefCell::new(module_map)),
-                    is_const: true,
-                },
+                RuntimeValue::new_module_map(short_name, module_map),
                 true,
             );
         }
@@ -119,6 +119,51 @@ impl Interpreter {
 
     /// Evaluates the complete AST Program, returning the final output or RuntimeError.
     pub fn interpret(&mut self, program: &Program) -> Result<RuntimeValue, RuntimeError> {
+        let program_arc = std::sync::Arc::new(program.clone());
+        self.ctx.thread_spawner = Some(Rc::new(move |ctx, callee, shared_args| {
+            let func_name = match callee {
+                RuntimeValue::Function(f) => f.name().to_string(),
+                RuntimeValue::Str(s) => s.clone(),
+                other => {
+                    return Err(RuntimeError::new(
+                        techscript_runtime::RuntimeErrorKind::TypeMismatch {
+                            expected: "Function".to_string(),
+                            found: other.runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    ))
+                }
+            };
+            let prog = std::sync::Arc::clone(&program_arc);
+            let config_clone = ctx.config.clone();
+            let resources_clone = std::sync::Arc::clone(&ctx.resources);
+            let script_args_clone = ctx.script_args.clone();
+            Ok(std::thread::spawn(move || {
+                let mut child = Interpreter::with_config(config_clone);
+                child.ctx.resources = resources_clone;
+                child.ctx.script_args = script_args_clone;
+                child.initialize_stdlib();
+                for stmt in &prog.statements {
+                    if matches!(
+                        stmt,
+                        techscript_ast::Statement::FuncDecl(_)
+                            | techscript_ast::Statement::StructDecl(_)
+                            | techscript_ast::Statement::EnumDecl(_)
+                            | techscript_ast::Statement::ModelDecl(_)
+                            | techscript_ast::Statement::Import(_)
+                    ) {
+                        let _ = child.visit_statement(stmt);
+                    }
+                }
+                let func_val = child.env.borrow().lookup(&func_name);
+                if let Ok(RuntimeValue::Function(f)) = func_val {
+                    let args: Vec<RuntimeValue> =
+                        shared_args.into_iter().map(|s| s.into_runtime()).collect();
+                    let _ = f.call(&mut child.ctx, args);
+                }
+            }))
+        }));
         for stmt in &program.statements {
             let signal = self.visit_statement(stmt)?;
             match signal {

@@ -1,0 +1,9 @@
+xs is []
+i is 0
+while i < 10000:
+    collections.push(xs, i)
+    i becomes i + 1
+sum is 0
+for x in xs:
+    sum becomes sum + x
+say sum

@@ -108,32 +108,12 @@ impl ConfigManager {
 
         // 3. Workspace config
         if let Some(ws) = workspace_root {
-            let ws_manifest = ws.join("tech.toml");
-            if let Ok(content) = std::fs::read_to_string(ws_manifest) {
-                if let Ok(manifest_toml) = toml::from_str::<serde_json::Value>(&content) {
-                    if let Some(cfg_val) = manifest_toml.get("config") {
-                        if let Ok(toml_cfg) = serde_json::from_value::<TomlConfig>(cfg_val.clone())
-                        {
-                            apply_toml(&mut base, &toml_cfg);
-                        }
-                    }
-                }
-            }
+            load_manifest_into(ws, &mut base);
         }
 
         // 4. Project config
         if let Some(proj) = project_root {
-            let proj_manifest = proj.join("tech.toml");
-            if let Ok(content) = std::fs::read_to_string(proj_manifest) {
-                if let Ok(manifest_toml) = toml::from_str::<serde_json::Value>(&content) {
-                    if let Some(cfg_val) = manifest_toml.get("config") {
-                        if let Ok(toml_cfg) = serde_json::from_value::<TomlConfig>(cfg_val.clone())
-                        {
-                            apply_toml(&mut base, &toml_cfg);
-                        }
-                    }
-                }
-            }
+            load_manifest_into(proj, &mut base);
         }
 
         // 5. Environment variables (TSC_*)
@@ -143,6 +123,70 @@ impl ConfigManager {
         apply_cli(&mut base, cli);
 
         Ok(Self { effective: base })
+    }
+}
+
+fn load_manifest_into(dir: &Path, base: &mut EffectiveConfig) {
+    for name in ["techscript.toml", "tech.toml", "webforge.toml", "appforge.toml"] {
+        let manifest_path = dir.join(name);
+        if let Ok(content) = std::fs::read_to_string(&manifest_path) {
+            // Fail-closed: a project manifest starts with empty capabilities unless declared.
+            base.capabilities.clear();
+            if let Ok(manifest_toml) = toml::from_str::<serde_json::Value>(&content) {
+                if let Some(cfg_val) = manifest_toml.get("config") {
+                    if let Ok(toml_cfg) = serde_json::from_value::<TomlConfig>(cfg_val.clone()) {
+                        apply_toml(base, &toml_cfg);
+                    }
+                }
+                if let Some(serde_json::Value::Array(arr)) = manifest_toml.get("capabilities") {
+                    let caps: Vec<String> = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect();
+                    apply_capability_list(base, &caps);
+                } else if let Some(serde_json::Value::Array(arr)) = manifest_toml
+                    .get("capabilities")
+                    .and_then(|c| c.get("permissions"))
+                {
+                    let caps: Vec<String> = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect();
+                    apply_capability_list(base, &caps);
+                } else if let Some(serde_json::Value::Array(arr)) = manifest_toml
+                    .get("package")
+                    .and_then(|p| p.get("capabilities"))
+                {
+                    let caps: Vec<String> = arr
+                        .iter()
+                        .filter_map(|v| v.as_str().map(String::from))
+                        .collect();
+                    apply_capability_list(base, &caps);
+                }
+            }
+            break;
+        }
+    }
+}
+
+fn apply_capability_list(base: &mut EffectiveConfig, caps: &[String]) {
+    base.capabilities.clear();
+    for cap in caps {
+        match cap.as_str() {
+            "FileSystem" => {
+                base.capabilities.insert(Capability::FileSystem);
+            }
+            "Environment" => {
+                base.capabilities.insert(Capability::Environment);
+            }
+            "Process" => {
+                base.capabilities.insert(Capability::Process);
+            }
+            "Network" => {
+                base.capabilities.insert(Capability::Network);
+            }
+            _ => {}
+        }
     }
 }
 
@@ -187,24 +231,7 @@ fn apply_toml(base: &mut EffectiveConfig, toml: &TomlConfig) {
         base.parallel_jobs = jobs;
     }
     if let Some(caps) = &toml.capabilities {
-        base.capabilities.clear();
-        for cap in caps {
-            match cap.as_str() {
-                "FileSystem" => {
-                    base.capabilities.insert(Capability::FileSystem);
-                }
-                "Environment" => {
-                    base.capabilities.insert(Capability::Environment);
-                }
-                "Process" => {
-                    base.capabilities.insert(Capability::Process);
-                }
-                "Network" => {
-                    base.capabilities.insert(Capability::Network);
-                }
-                _ => {}
-            }
-        }
+        apply_capability_list(base, caps);
     }
 }
 

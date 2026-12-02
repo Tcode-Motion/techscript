@@ -77,6 +77,11 @@ pub enum Opcode {
     Try,
     EndTry,
 
+    // ── Superinstructions (P1 VM Tuning) ────────────────────────────────────
+    IncLocalInt,
+    LoadLocalAdd,
+    LessJumpIfFalse,
+
     // ── Miscellaneous ───────────────────────────────────────────────────────
     NoOp,
 }
@@ -141,6 +146,10 @@ impl Opcode {
             Opcode::Throw => -1,
             Opcode::Try => 0,
             Opcode::EndTry => 0,
+
+            Opcode::IncLocalInt => 0,
+            Opcode::LoadLocalAdd => 0,
+            Opcode::LessJumpIfFalse => -2,
 
             Opcode::NoOp => 0,
         }

@@ -77,6 +77,7 @@ pub fn env_all(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(entries)),
         is_const: true,
+                module_name: None,
     })
 }
 
@@ -164,6 +165,7 @@ impl StdlibRegistry {
                 name: "std.env".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Environment],
             },
         );

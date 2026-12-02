@@ -179,24 +179,33 @@ fn run_inner() {
             debug,
             double_click,
             allow_read,
+            allow_read_path,
             allow_write,
+            allow_write_path,
             allow_net,
             allow_env,
             allow_run,
             allow_all,
+            args,
         } => {
             let prof = if *release {
                 Some("release")
             } else {
                 profile.as_deref()
             };
+            let mut script_args = Vec::with_capacity(1 + args.len());
+            script_args.push(file.clone());
+            script_args.extend(args.iter().cloned());
             let perms = crate::commands::run::RunPermissions {
-                allow_read: allow_read.clone(),
-                allow_write: allow_write.clone(),
+                allow_read: *allow_read,
+                allow_read_path: allow_read_path.clone(),
+                allow_write: *allow_write,
+                allow_write_path: allow_write_path.clone(),
                 allow_net: *allow_net,
                 allow_env: *allow_env,
                 allow_run: *allow_run,
                 allow_all: *allow_all,
+                script_args,
             };
             crate::commands::run::execute_with_perms(
                 file,
@@ -252,7 +261,9 @@ fn run_inner() {
         Commands::Dev { file, port } => crate::commands::dev::execute(file.as_deref(), *port),
         Commands::Routes { file } => crate::commands::routes::execute(file.as_deref()),
         Commands::Deploy { target } => crate::commands::deploy::execute(target.as_deref()),
-        Commands::Doc { path } => crate::commands::doc::execute(path.as_deref()),
+        Commands::Doc { path, stdlib } => {
+            crate::commands::doc::execute_with_options(path.as_deref(), *stdlib)
+        }
         Commands::Test {
             dir,
             filter,

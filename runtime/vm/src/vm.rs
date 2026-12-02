@@ -23,6 +23,7 @@ pub struct VM {
     pub running: bool,
     pub ctx: techscript_runtime::RuntimeContext,
     pub last_error_span: Option<techscript_common::Span>,
+    pub field_cache: HashMap<(u32, usize), (usize, RuntimeValue)>,
 }
 
 impl VM {
@@ -51,6 +52,7 @@ impl VM {
             running: false,
             ctx: techscript_runtime::RuntimeContext::new(config),
             last_error_span: None,
+            field_cache: HashMap::new(),
         };
         vm.initialize_std();
         let module_for_trampoline = vm.module.clone();
@@ -85,8 +87,8 @@ impl VM {
                         None,
                     )
                 })?;
-            let mut sub_vm = VM::new(module_for_trampoline.clone());
-            sub_vm.ctx.config = ctx.config.clone();
+            let mut sub_vm = VM::with_config(module_for_trampoline.clone(), ctx.config.clone());
+            sub_vm.ctx.resources = std::sync::Arc::clone(&ctx.resources);
             sub_vm.ctx.script_args = ctx.script_args.clone();
             let local_count = sub_vm.module.functions[target_idx].local_count as usize;
             for arg in args {
@@ -125,10 +127,86 @@ impl VM {
                 )
             })
         }));
+
+        let module_for_spawn = vm.module.clone();
+        vm.ctx.thread_spawner = Some(Rc::new(move |ctx, callee, shared_args| {
+            let (func_name, shared_upvalues) = match callee {
+                RuntimeValue::Str(name) => (name.clone(), Vec::new()),
+                RuntimeValue::Closure {
+                    func_name,
+                    upvalues,
+                } => {
+                    let mut svs = Vec::with_capacity(upvalues.len());
+                    for u in upvalues {
+                        svs.push(techscript_runtime::value::SharedValue::from_runtime(
+                            &u.borrow(),
+                        )?);
+                    }
+                    (func_name.clone(), svs)
+                }
+                other => {
+                    return Err(techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::TypeMismatch {
+                            expected: "Function or Closure".to_string(),
+                            found: other.runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    ))
+                }
+            };
+            let target_idx = module_for_spawn
+                .functions
+                .iter()
+                .position(|f| f.name == func_name)
+                .ok_or_else(|| {
+                    techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::UndefinedVariable(
+                            func_name.clone(),
+                        ),
+                        None,
+                        None,
+                    )
+                })?;
+
+            let module_clone = module_for_spawn.clone();
+            let config_clone = ctx.config.clone();
+            let resources_clone = std::sync::Arc::clone(&ctx.resources);
+            let script_args_clone = ctx.script_args.clone();
+
+            Ok(std::thread::spawn(move || {
+                let mut sub_vm = VM::with_config(module_clone, config_clone);
+                sub_vm.ctx.resources = resources_clone;
+                sub_vm.ctx.script_args = script_args_clone;
+                sub_vm.initialize_std();
+                let local_count = sub_vm.module.functions[target_idx].local_count as usize;
+                for arg in shared_args {
+                    if sub_vm.stack.push(arg.into_runtime()).is_err() {
+                        return;
+                    }
+                }
+                while sub_vm.stack.len() < local_count {
+                    if sub_vm.stack.push(RuntimeValue::Null).is_err() {
+                        return;
+                    }
+                }
+                let upvalues = shared_upvalues
+                    .into_iter()
+                    .map(|sv| Rc::new(std::cell::RefCell::new(sv.into_runtime())))
+                    .collect();
+                sub_vm.frames.push(CallFrame::with_upvalues(
+                    target_idx as u32,
+                    0,
+                    upvalues,
+                ));
+                sub_vm.running = true;
+                sub_vm.execute_loop().ok();
+            }))
+        }));
         vm
     }
 
-    fn initialize_std(&mut self) {
+    pub(crate) fn initialize_std(&mut self) {
         let stdlib = techscript_stdlib::StdlibRegistry::new();
         // Register standard namespace map
         self.globals
@@ -145,6 +223,9 @@ impl VM {
             let mut entries = indexmap::IndexMap::new();
             for (func_name, func) in &module.exports {
                 entries.insert(func_name.clone(), RuntimeValue::Function(Rc::clone(func)));
+            }
+            for (const_name, const_val) in &module.constants {
+                entries.insert(const_name.clone(), const_val.clone());
             }
             if short_name == "env" {
                 let args_list: Vec<RuntimeValue> = self
@@ -163,11 +244,8 @@ impl VM {
                 );
             }
             self.globals.insert(
-                short_name,
-                RuntimeValue::Map {
-                    entries: std::rc::Rc::new(std::cell::RefCell::new(entries)),
-                    is_const: true,
-                },
+                short_name.clone(),
+                RuntimeValue::new_module_map(short_name, entries),
             );
         }
         // Register individual function exports globally, skipping names that shadow module maps or user functions

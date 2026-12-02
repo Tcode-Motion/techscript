@@ -5,6 +5,7 @@ use indexmap::IndexMap;
 use std::cell::RefCell;
 use std::fmt;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 /// The complete set of language types supported at runtime.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -21,6 +22,7 @@ pub enum RuntimeType {
     Model,
     Function,
     DslBlock,
+    Shared,
     Null,
 }
 
@@ -39,9 +41,82 @@ impl fmt::Display for RuntimeType {
             Self::Model => "model",
             Self::Function => "function",
             Self::DslBlock => "dsl_block",
+            Self::Shared => "shared",
             Self::Null => "null",
         };
         write!(f, "{}", name)
+    }
+}
+
+/// Thread-safe, `Send + Sync` value representation for cross-thread sharing.
+#[derive(Debug, Clone)]
+pub enum SharedValue {
+    Null,
+    Bool(bool),
+    Int(i64),
+    Float(f64),
+    Str(String),
+    List(Vec<SharedValue>),
+    Map(Vec<(String, SharedValue)>),
+    Shared(Arc<Mutex<SharedValue>>),
+}
+
+impl SharedValue {
+    pub fn from_runtime(val: &RuntimeValue) -> Result<Self, RuntimeError> {
+        match val {
+            RuntimeValue::Null => Ok(Self::Null),
+            RuntimeValue::Bool(b) => Ok(Self::Bool(*b)),
+            RuntimeValue::Int(i) => Ok(Self::Int(*i)),
+            RuntimeValue::Float(f) => Ok(Self::Float(*f)),
+            RuntimeValue::Str(s) => Ok(Self::Str(s.clone())),
+            RuntimeValue::List { items, .. } => {
+                let converted: Result<Vec<Self>, _> =
+                    items.borrow().iter().map(Self::from_runtime).collect();
+                Ok(Self::List(converted?))
+            }
+            RuntimeValue::Map { entries, .. } => {
+                let mut converted = Vec::with_capacity(entries.borrow().len());
+                for (k, v) in entries.borrow().iter() {
+                    converted.push((k.clone(), Self::from_runtime(v)?));
+                }
+                Ok(Self::Map(converted))
+            }
+            RuntimeValue::Shared(arc) => Ok(Self::Shared(Arc::clone(arc))),
+            RuntimeValue::Upvalue(cell) => Self::from_runtime(&cell.borrow()),
+            other => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "sendable value (null, bool, int, float, string, list, map, or shared)"
+                        .to_string(),
+                    found: other.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
+        }
+    }
+
+    pub fn into_runtime(&self) -> RuntimeValue {
+        match self {
+            Self::Null => RuntimeValue::Null,
+            Self::Bool(b) => RuntimeValue::Bool(*b),
+            Self::Int(i) => RuntimeValue::Int(*i),
+            Self::Float(f) => RuntimeValue::Float(*f),
+            Self::Str(s) => RuntimeValue::Str(s.clone()),
+            Self::List(items) => RuntimeValue::List {
+                items: Rc::new(RefCell::new(
+                    items.iter().map(Self::into_runtime).collect(),
+                )),
+                is_const: false,
+            },
+            Self::Map(entries) => {
+                let mut map = IndexMap::with_capacity(entries.len());
+                for (k, v) in entries {
+                    map.insert(k.clone(), v.into_runtime());
+                }
+                RuntimeValue::new_map(map, false)
+            }
+            Self::Shared(arc) => RuntimeValue::Shared(Arc::clone(arc)),
+        }
     }
 }
 
@@ -76,6 +151,7 @@ pub enum RuntimeValue {
     Map {
         entries: Rc<RefCell<IndexMap<String, RuntimeValue>>>,
         is_const: bool,
+        module_name: Option<String>,
     },
     Tuple(Vec<RuntimeValue>),
     StructInstance(Rc<RefCell<StructInstance>>),
@@ -91,9 +167,31 @@ pub enum RuntimeValue {
     },
     Upvalue(Rc<RefCell<RuntimeValue>>),
     DslBlock(Rc<DslBlockValue>),
+    Shared(Arc<Mutex<SharedValue>>),
 }
 
 impl RuntimeValue {
+    /// Creates a plain data map (`module_name: None`).
+    pub fn new_map(entries: IndexMap<String, RuntimeValue>, is_const: bool) -> Self {
+        Self::Map {
+            entries: Rc::new(RefCell::new(entries)),
+            is_const,
+            module_name: None,
+        }
+    }
+
+    /// Creates a read-only module namespace map that rejects unknown field access.
+    pub fn new_module_map(
+        module_name: impl Into<String>,
+        entries: IndexMap<String, RuntimeValue>,
+    ) -> Self {
+        Self::Map {
+            entries: Rc::new(RefCell::new(entries)),
+            is_const: true,
+            module_name: Some(module_name.into()),
+        }
+    }
+
     /// Determines whether the value resolves to true in conditions.
     pub fn is_truthy(&self) -> bool {
         match self {
@@ -120,6 +218,7 @@ impl RuntimeValue {
             Self::Function(_) | Self::Closure { .. } => RuntimeType::Function,
             Self::Upvalue(cell) => cell.borrow().runtime_type(),
             Self::DslBlock(_) => RuntimeType::DslBlock,
+            Self::Shared(_) => RuntimeType::Shared,
         }
     }
 
@@ -148,6 +247,37 @@ impl RuntimeValue {
         match self {
             Self::Str(s) => Some(s.as_str()),
             _ => None,
+        }
+    }
+
+    pub fn try_into_strict_int(&self) -> Result<i64, RuntimeError> {
+        match self {
+            Self::Int(i) => Ok(*i),
+            _ => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "int".to_string(),
+                    found: self.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
+        }
+    }
+
+    pub fn try_into_map_key(&self) -> Result<String, RuntimeError> {
+        match self {
+            Self::Str(s) => Ok(s.clone()),
+            Self::Int(i) => Ok(i.to_string()),
+            Self::Bool(b) => Ok(b.to_string()),
+            _ => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "string, int, or bool (map keys must be strings, ints, or bools)"
+                        .to_string(),
+                    found: self.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
         }
     }
 
@@ -240,6 +370,48 @@ impl RuntimeValue {
     }
 }
 
+/// Exact comparison between `i64` and `f64` without `i64 -> f64` precision loss.
+pub fn cmp_int_float(i: i64, f: f64) -> Option<std::cmp::Ordering> {
+    use std::cmp::Ordering;
+    if f.is_nan() {
+        return None;
+    }
+    if f.is_infinite() {
+        return Some(if f.is_sign_positive() {
+            Ordering::Less
+        } else {
+            Ordering::Greater
+        });
+    }
+    if f < (i64::MIN as f64) {
+        return Some(Ordering::Greater);
+    }
+    if f >= 9223372036854775808.0 {
+        return Some(Ordering::Less);
+    }
+    let trunc = f.trunc() as i128;
+    let i128_val = i as i128;
+    match i128_val.cmp(&trunc) {
+        Ordering::Less => Some(Ordering::Less),
+        Ordering::Greater => Some(Ordering::Greater),
+        Ordering::Equal => {
+            let frac = f.fract();
+            if frac == 0.0 {
+                Some(Ordering::Equal)
+            } else if frac > 0.0 {
+                Some(Ordering::Less)
+            } else {
+                Some(Ordering::Greater)
+            }
+        }
+    }
+}
+
+/// Exact equality between `i64` and `f64` (`NaN` is always `false`).
+pub fn eq_int_float(i: i64, f: f64) -> bool {
+    cmp_int_float(i, f) == Some(std::cmp::Ordering::Equal)
+}
+
 impl PartialEq for RuntimeValue {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
@@ -247,6 +419,8 @@ impl PartialEq for RuntimeValue {
             (Self::Bool(b1), Self::Bool(b2)) => b1 == b2,
             (Self::Int(i1), Self::Int(i2)) => i1 == i2,
             (Self::Float(f1), Self::Float(f2)) => f1 == f2,
+            (Self::Int(i), Self::Float(f)) => eq_int_float(*i, *f),
+            (Self::Float(f), Self::Int(i)) => eq_int_float(*i, *f),
             (Self::Str(s1), Self::Str(s2)) => s1 == s2,
             (Self::Tuple(t1), Self::Tuple(t2)) => t1 == t2,
             (
@@ -284,6 +458,7 @@ impl PartialEq for RuntimeValue {
             ) => fn1 == fn2 && u1.len() == u2.len() && u1.iter().zip(u2.iter()).all(|(a, b)| Rc::ptr_eq(a, b)),
             (Self::Upvalue(a), Self::Upvalue(b)) => Rc::ptr_eq(a, b),
             (Self::DslBlock(d1), Self::DslBlock(d2)) => Rc::ptr_eq(d1, d2),
+            (Self::Shared(s1), Self::Shared(s2)) => Arc::ptr_eq(s1, s2),
             _ => false,
         }
     }
@@ -300,7 +475,11 @@ impl fmt::Debug for RuntimeValue {
             Self::List { items, is_const } => {
                 write!(f, "List(const={}, {:?})", is_const, items.borrow())
             }
-            Self::Map { entries, is_const } => {
+            Self::Map {
+                entries,
+                is_const,
+                ..
+            } => {
                 write!(f, "Map(const={}, {:?})", is_const, entries.borrow())
             }
             Self::Tuple(t) => write!(f, "Tuple({:?})", t),
@@ -332,6 +511,10 @@ impl fmt::Debug for RuntimeValue {
                 dsl.properties.len(),
                 dsl.children.len()
             ),
+            Self::Shared(arc) => {
+                let inner = arc.lock().unwrap();
+                write!(f, "Shared({:?})", *inner)
+            }
         }
     }
 }
@@ -397,6 +580,87 @@ impl fmt::Display for RuntimeValue {
             Self::Closure { func_name, .. } => write!(f, "<closure {}>", func_name),
             Self::Upvalue(cell) => write!(f, "{}", cell.borrow()),
             Self::DslBlock(dsl) => write!(f, "<dsl_block {}>", dsl.kind),
+            Self::Shared(arc) => {
+                let val = arc.lock().unwrap().into_runtime();
+                write!(f, "{}", val)
+            }
+        }
+    }
+}
+
+/// Bound method on a `RuntimeValue::Shared` (`get`, `set`, `add`).
+pub struct BoundSharedMethod {
+    pub shared: Arc<Mutex<SharedValue>>,
+    pub method: String,
+}
+
+impl Callable for BoundSharedMethod {
+    fn name(&self) -> &str {
+        &self.method
+    }
+
+    fn arity(&self) -> usize {
+        match self.method.as_str() {
+            "get" => 0,
+            _ => 1,
+        }
+    }
+
+    fn call(
+        &self,
+        _ctx: &mut crate::RuntimeContext,
+        args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        match self.method.as_str() {
+            "get" => Ok(self.shared.lock().unwrap().into_runtime()),
+            "set" => {
+                let sv = SharedValue::from_runtime(&args[0])?;
+                *self.shared.lock().unwrap() = sv;
+                Ok(RuntimeValue::Null)
+            }
+            "add" => {
+                let mut guard = self.shared.lock().unwrap();
+                match (&mut *guard, &args[0]) {
+                    (SharedValue::Int(cur), RuntimeValue::Int(delta)) => {
+                        *cur = cur.checked_add(*delta).ok_or_else(|| {
+                            RuntimeError::new(
+                                RuntimeErrorKind::InvalidOperation(
+                                    "Integer overflow in shared.add".to_string(),
+                                ),
+                                None,
+                                None,
+                            )
+                        })?;
+                        Ok(RuntimeValue::Int(*cur))
+                    }
+                    (SharedValue::Float(cur), RuntimeValue::Float(delta)) => {
+                        *cur += *delta;
+                        Ok(RuntimeValue::Float(*cur))
+                    }
+                    (SharedValue::Float(cur), RuntimeValue::Int(delta)) => {
+                        *cur += *delta as f64;
+                        Ok(RuntimeValue::Float(*cur))
+                    }
+                    (SharedValue::Int(cur), RuntimeValue::Float(delta)) => {
+                        let next = *cur as f64 + *delta;
+                        *guard = SharedValue::Float(next);
+                        Ok(RuntimeValue::Float(next))
+                    }
+                    _ => Err(RuntimeError::new(
+                        RuntimeErrorKind::TypeMismatch {
+                            expected: "numeric shared value and numeric delta".to_string(),
+                            found: args[0].runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    )),
+                }
+            }
+            other => Err(RuntimeError::new(
+                RuntimeErrorKind::MemberNotFound(format!("shared has no method '{}'", other)),
+                None,
+                None,
+            )),
         }
     }
 }

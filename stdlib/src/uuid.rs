@@ -8,24 +8,15 @@ impl StdlibRegistry {
         let mut exports: HashMap<String, Rc<dyn techscript_runtime::function::Callable>> =
             HashMap::new();
 
-        exports.insert(
-            "uuid_v4".to_string(),
-            Rc::new(StdFunction {
-                name: "uuid_v4".to_string(),
-                arity: 0,
-                callback: |_ctx, _args| {
-                    use std::time::SystemTime;
-                    let nano = SystemTime::now()
-                        .duration_since(SystemTime::UNIX_EPOCH)
-                        .unwrap()
-                        .as_nanos();
-                    Ok(RuntimeValue::Str(format!(
-                        "123e4567-e89b-12d3-a456-{}",
-                        nano
-                    )))
-                },
-            }),
-        );
+        let uuid_v4: Rc<dyn techscript_runtime::function::Callable> = Rc::new(StdFunction {
+            name: "uuid_v4".to_string(),
+            arity: 0,
+            callback: |_ctx, _args| {
+                Ok(RuntimeValue::Str(uuid::Uuid::new_v4().to_string()))
+            },
+        });
+        exports.insert("uuid_v4".to_string(), Rc::clone(&uuid_v4));
+        exports.insert("v4".to_string(), uuid_v4);
 
         self.register_module(
             "std.uuid",
@@ -33,6 +24,7 @@ impl StdlibRegistry {
                 name: "std.uuid".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -65,7 +57,8 @@ mod tests {
         let mut ctx = RuntimeContext::new(RuntimeConfig::default());
         let res = uuid_v4.call(&mut ctx, vec![]).unwrap();
         if let RuntimeValue::Str(uuid_str) = res {
-            assert!(uuid_str.starts_with("123e4567-e89b-12d3-a456-"));
+            assert_eq!(uuid_str.len(), 36);
+            assert!(uuid::Uuid::parse_str(&uuid_str).is_ok());
         } else {
             panic!("Expected RuntimeValue::Str");
         }

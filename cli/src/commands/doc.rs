@@ -9,7 +9,15 @@ use std::path::{Path, PathBuf};
 use techscript_package_manager::DocExtractor;
 
 pub fn execute(path_str: Option<&str>) -> ExitCode {
+    execute_with_options(path_str, false)
+}
+
+pub fn execute_with_options(path_str: Option<&str>, stdlib: bool) -> ExitCode {
     let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
+
+    if stdlib {
+        return generate_stdlib_reference(&current_dir, path_str);
+    }
 
     let path = if let Some(p) = path_str {
         PathBuf::from(p)
@@ -97,5 +105,126 @@ pub fn execute(path_str: Option<&str>) -> ExitCode {
     }
 
     println!("Documentation generated successfully in build/docs/");
+    ExitCode::Success
+}
+
+fn generate_stdlib_reference(current_dir: &Path, out_override: Option<&str>) -> ExitCode {
+    let registry = techscript_stdlib::StdlibRegistry::new();
+    let mut names: Vec<&String> = registry.modules.keys().collect();
+    names.sort();
+
+    let mut md = String::from("# TechScript Standard Library Reference\n\n");
+    md.push_str("Generated directly from `StdlibRegistry::new()`.\n\n");
+
+    let stub_modules = [
+        "std.ai",
+        "std.audio",
+        "std.barcode",
+        "std.binary",
+        "std.charts",
+        "std.config",
+        "std.debug",
+        "std.dns",
+        "std.docs",
+        "std.email",
+        "std.excel",
+        "std.ftp",
+        "std.gui",
+        "std.localization",
+        "std.mock",
+        "std.mongodb",
+        "std.mysql",
+        "std.notification",
+        "std.oauth",
+        "std.pdf",
+        "std.postgres",
+        "std.powerpoint",
+        "std.profiler",
+        "std.qrcode",
+        "std.report",
+        "std.scheduler",
+        "std.security",
+        "std.settings",
+        "std.svg",
+        "std.task",
+        "std.terminal",
+        "std.theme",
+        "std.video",
+        "std.websocket",
+        "std.word",
+    ];
+    let beta_modules = [
+        "std.async",
+        "std.cache",
+        "std.canvas",
+        "std.compress",
+        "std.crypto",
+        "std.database",
+        "std.graphics",
+        "std.http",
+        "std.image",
+        "std.ini",
+        "std.jwt",
+        "std.net",
+        "std.parallel",
+        "std.redis",
+        "std.socket",
+        "std.sqlite",
+        "std.sync",
+        "std.thread",
+        "std.toml",
+        "std.url",
+        "std.web",
+        "std.xml",
+        "std.yaml",
+    ];
+
+    for name in names {
+        let module = &registry.modules[name];
+        let tier = if stub_modules.contains(&name.as_str()) {
+            "Stub"
+        } else if beta_modules.contains(&name.as_str()) {
+            "Beta"
+        } else {
+            "Stable"
+        };
+        let _ = writeln!(md, "## `{}` ({})\n", name, tier);
+        if !module.constants.is_empty() {
+            let mut consts: Vec<&String> = module.constants.keys().collect();
+            consts.sort();
+            md.push_str("**Constants:** ");
+            let list: Vec<String> = consts.iter().map(|c| format!("`{}`", c)).collect();
+            md.push_str(&list.join(", "));
+            md.push_str("\n\n");
+        }
+        if !module.exports.is_empty() {
+            let mut funcs: Vec<(&String, usize)> = module
+                .exports
+                .iter()
+                .map(|(k, v)| (k, v.arity()))
+                .collect();
+            funcs.sort_by(|a, b| a.0.cmp(b.0));
+            md.push_str("**Exports:** ");
+            let list: Vec<String> = funcs
+                .iter()
+                .map(|(f, arity)| format!("`{}(arity={})`", f, arity))
+                .collect();
+            md.push_str(&list.join(", "));
+            md.push_str("\n\n");
+        }
+    }
+
+    let out_path = match out_override {
+        Some(p) => PathBuf::from(p),
+        None => current_dir.join("docs").join("StdlibReference.md"),
+    };
+    if let Some(parent) = out_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Err(e) = std::fs::write(&out_path, md) {
+        eprintln!("Error writing {}: {}", out_path.display(), e);
+        return ExitCode::IoError;
+    }
+    println!("Generated stdlib reference: {}", out_path.display());
     ExitCode::Success
 }

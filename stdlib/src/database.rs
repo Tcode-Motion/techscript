@@ -62,7 +62,7 @@ fn std_database_connect(
         )
     })?;
 
-    let handle = ctx.resources.borrow_mut().insert(conn);
+    let handle = ctx.resources.lock().unwrap().insert(conn);
     Ok(RuntimeValue::Int(handle as i64))
 }
 
@@ -74,7 +74,7 @@ fn std_database_query(
     let sql = args[1].try_into_string()?;
 
     let resources = ctx.resources.clone();
-    let resources_borrow = resources.borrow();
+    let resources_borrow = resources.lock().unwrap();
     let conn = resources_borrow
         .get::<rusqlite::Connection>(handle)
         .ok_or_else(|| {
@@ -178,6 +178,7 @@ fn std_database_query(
         result_rows.push(RuntimeValue::Map {
             entries: Rc::new(RefCell::new(row_map)),
             is_const: false,
+                module_name: None,
         });
     }
 
@@ -195,7 +196,7 @@ fn std_database_execute(
     let sql = args[1].try_into_string()?;
 
     let resources = ctx.resources.clone();
-    let resources_borrow = resources.borrow();
+    let resources_borrow = resources.lock().unwrap();
     let conn = resources_borrow
         .get::<rusqlite::Connection>(handle)
         .ok_or_else(|| {
@@ -245,7 +246,8 @@ fn std_database_close(
     let handle = args[0].try_into_int()? as u32;
     let removed = ctx
         .resources
-        .borrow_mut()
+        .lock()
+        .unwrap()
         .remove::<rusqlite::Connection>(handle);
     if removed.is_some() {
         Ok(RuntimeValue::Bool(true))
@@ -301,6 +303,7 @@ impl StdlibRegistry {
                 name: "std.database".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

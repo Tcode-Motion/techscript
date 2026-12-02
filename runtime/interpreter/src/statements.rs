@@ -345,6 +345,7 @@ impl Interpreter {
         let err_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(err_map)),
             is_const: false,
+                module_name: None,
         };
         catch_env
             .borrow_mut()
@@ -444,6 +445,7 @@ impl Interpreter {
         let enum_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(entries)),
             is_const: true,
+                module_name: None,
         };
         self.env.borrow_mut().define(enum_name, enum_val, true);
         Ok(FlowSignal::Normal)

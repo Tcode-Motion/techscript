@@ -49,8 +49,11 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "open".to_string(),
                 arity: 1,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
                     let path = args[0].to_string();
+                    if path != ":memory:" {
+                        ctx.config.check_write(std::path::Path::new(&path))?;
+                    }
                     let conn = rusqlite::Connection::open(&path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -231,6 +234,7 @@ impl StdlibRegistry {
                                     rows.push(RuntimeValue::Map {
                                         entries: Rc::new(RefCell::new(map)),
                                         is_const: false,
+                module_name: None,
                                     });
                                 }
                             }
@@ -279,6 +283,7 @@ impl StdlibRegistry {
                 name: "std.sqlite".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

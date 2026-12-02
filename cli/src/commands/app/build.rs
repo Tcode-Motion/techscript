@@ -21,6 +21,10 @@ pub fn execute(platform: &str, is_release: bool, is_aab: bool, verbose: bool) ->
     };
 
     let p = platform.to_lowercase();
+    if let Err(msg) = crate::commands::app::doctor::verify_prerequisites(&p) {
+        eprintln!("{} {}", "error:".red().bold(), msg);
+        return ExitCode::Failure;
+    }
     match p.as_str() {
         "android" => match android::build(&manifest, &current_dir, is_release, is_aab, verbose) {
             Ok(result) => {

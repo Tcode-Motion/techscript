@@ -231,12 +231,23 @@ impl StdlibRegistry {
             }),
         );
 
+        let mut constants = HashMap::new();
+        constants.insert(
+            "pi".to_string(),
+            RuntimeValue::Float(std::f64::consts::PI),
+        );
+        constants.insert(
+            "e".to_string(),
+            RuntimeValue::Float(std::f64::consts::E),
+        );
+
         self.register_module(
             "std.math",
             StdlibModule {
                 name: "std.math".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants,
                 required_capabilities: Vec::new(),
             },
         );

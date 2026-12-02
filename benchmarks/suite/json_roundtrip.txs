@@ -1,0 +1,9 @@
+data is {"name": "TechScript", "version": 230, "tags": ["fast", "safe", "clean"]}
+i is 0
+last_len is 0
+while i < 1000:
+    raw is json.stringify(data)
+    parsed is json.parse(raw)
+    last_len becomes length(parsed.tags)
+    i becomes i + 1
+say last_len

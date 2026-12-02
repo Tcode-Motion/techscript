@@ -58,6 +58,7 @@ impl StdlibRegistry {
                 name: "std.parallel".to_string(),
                 version: "1.0.0".to_string(),
                 exports: create_parallel_exports(),
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

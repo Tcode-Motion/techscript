@@ -67,12 +67,19 @@ impl ConstantFolding {
     ) -> Option<LiteralVal> {
         match (left, right) {
             (LiteralVal::Int(l), LiteralVal::Int(r)) => match op {
-                TokenKind::Plus => Some(LiteralVal::Int(l + r)),
-                TokenKind::Minus => Some(LiteralVal::Int(l - r)),
-                TokenKind::Star => Some(LiteralVal::Int(l * r)),
+                TokenKind::Plus => l.checked_add(*r).map(LiteralVal::Int),
+                TokenKind::Minus => l.checked_sub(*r).map(LiteralVal::Int),
+                TokenKind::Star => l.checked_mul(*r).map(LiteralVal::Int),
                 TokenKind::Slash => {
                     if *r != 0 {
                         Some(LiteralVal::Float(*l as f64 / *r as f64))
+                    } else {
+                        None
+                    }
+                }
+                TokenKind::DoubleSlash => {
+                    if *r != 0 {
+                        l.checked_div(*r).map(LiteralVal::Int)
                     } else {
                         None
                     }

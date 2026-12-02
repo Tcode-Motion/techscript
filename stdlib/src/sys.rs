@@ -155,6 +155,7 @@ impl StdlibRegistry {
                 name: "std.fs".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::FileSystem],
             },
         );
@@ -187,6 +188,7 @@ impl StdlibRegistry {
                 name: "std.time".to_string(),
                 version: "1.0.0".to_string(),
                 exports: time_exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

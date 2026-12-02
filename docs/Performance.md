@@ -1,26 +1,15 @@
-# Performance Benchmarks
+# TechScript v2.3.0 Performance Benchmarks
 
-TechScript is designed for clear, predictable execution in a portable Rust bytecode VM and tree-walking interpreter.
+- **Machine:** Windows 11 (AMD64)
+- **Python:** 3.13.15
+- **Methodology:** Median wall-clock time (including process startup) over 3 runs (`tsc run --release` vs `python.exe`).
 
----
-
-## Execution Benchmarks (Measured on v2.2.0)
-
-Measured on Windows x86_64 (wall-clock including process startup, compilation, and execution) for a 1,000,000-iteration integer accumulation loop (`while i < 1000000:`):
-
-| Runtime | 1M Loop Wall Time |
-| :--- | :--- |
-| **TechScript 2.2.0 (Bytecode VM)** | **701.26 ms** |
-| **CPython 3** | **204.68 ms** |
-
-Inline micro-benchmarks can be run directly with:
-```bash
-tsc benchmark "x is 1 + 2" --iterations 1000
-```
-or inside TechScript via `benchmark.run(fn, iterations)`.
-
----
-
-## Value Representation
-
-TechScript represents runtime values as a tagged `RuntimeValue` enum (`Int(i64)`, `Float(f64)`, `Bool(bool)`, `Str(String)`, `List`, `Map`, `Closure`, etc.) with `Rc<RefCell<...>>` for shared mutable collections and lexical upvalue cells.
+| Workload | TechScript VM (ms) | CPython (ms) | Ratio (TS / Py) | Verified Output |
+|---|---:|---:|---:|---|
+| `loop_1m` | 848.56 | 207.19 | 4.10x | `499999500000` |
+| `fib_30` | 790.78 | 178.76 | 4.42x | `317811` |
+| `string_build` | 55.97 | 138.41 | 0.40x | `5000` |
+| `list_ops` | 47.96 | 82.12 | 0.58x | `49995000` |
+| `json_roundtrip` | 28.95 | 107.46 | 0.27x | `3` |
+| `sort_10k` | 52.79 | 132.77 | 0.40x | `1` |
+| `expense_tracker` | 43.32 | 110.91 | 0.39x | `24500` |

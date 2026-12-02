@@ -141,6 +141,7 @@ fn test_list_and_map_mutations() {
     let map_val = RuntimeValue::Map {
         entries: Rc::new(RefCell::new(IndexMap::new())),
         is_const: false,
+                module_name: None,
     };
     map_set(
         &map_val,
@@ -183,6 +184,7 @@ fn test_assertion_errors() {
         enable_assertions: true,
         capabilities: std::collections::HashSet::new(),
         policy: None,
+        script_args: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

@@ -36,6 +36,7 @@ pub struct LoweringContext {
     loop_try_depths: Vec<usize>,
     diagnostics: Vec<Diagnostic>,
     in_function: bool,
+    block_depth: usize,
     func_params: HashMap<String, Vec<techscript_ast::Parameter>>,
     captured_locals: HashSet<String>,
     closure_counter: usize,
@@ -59,6 +60,7 @@ impl LoweringContext {
             loop_try_depths: Vec::new(),
             diagnostics: Vec::new(),
             in_function: false,
+            block_depth: 0,
             func_params: HashMap::new(),
             captured_locals: HashSet::new(),
             closure_counter: 0,
@@ -328,6 +330,16 @@ impl LoweringContext {
         }
     }
 
+    fn enter_scope(&mut self) -> HashMap<String, SymbolBinding> {
+        self.block_depth += 1;
+        self.symbol_map.clone()
+    }
+
+    fn exit_scope(&mut self, saved: HashMap<String, SymbolBinding>) {
+        self.block_depth = self.block_depth.saturating_sub(1);
+        self.symbol_map = saved;
+    }
+
     fn lower_var_decl(&mut self, decl: &VarDecl) {
         let ty = self.map_type_spec(&decl.type_ann);
         let init_val = self.lower_expression(&decl.initializer);
@@ -372,7 +384,7 @@ impl LoweringContext {
     fn bind_pattern(&mut self, pattern: &Pattern, val: Value, ty: IRType, span: Span) {
         match pattern {
             Pattern::Single(ident) => {
-                if !self.in_function {
+                if !self.in_function && self.block_depth == 0 {
                     let global_id = self.builder.declare_global(ident.name.clone(), ty.clone());
                     self.builder.emit_effect(
                         Op::Store {
@@ -397,7 +409,7 @@ impl LoweringContext {
                         IRType::Any,
                         span,
                     );
-                    if !self.in_function {
+                    if !self.in_function && self.block_depth == 0 {
                         let global_id =
                             self.builder.declare_global(ident.name.clone(), IRType::Any);
                         self.builder.emit_effect(
@@ -431,7 +443,7 @@ impl LoweringContext {
                         IRType::Any,
                         span,
                     );
-                    if !self.in_function {
+                    if !self.in_function && self.block_depth == 0 {
                         let global_id =
                             self.builder.declare_global(ident.name.clone(), IRType::Any);
                         self.builder.emit_effect(
@@ -510,9 +522,13 @@ impl LoweringContext {
         let saved_symbols = self.symbol_map.clone();
         let saved_captured = std::mem::take(&mut self.captured_locals);
         let prev_in_function = self.in_function;
+        let prev_block_depth = self.block_depth;
         self.in_function = true;
+        self.block_depth = 0;
 
         self.builder.start_function(func_name.clone(), return_type);
+        let min_arity = params.iter().filter(|p| p.default.is_none()).count() as u32;
+        self.builder.set_min_arity(min_arity);
         let child_captured = collect_captured_in_block(body);
         self.captured_locals = child_captured;
 
@@ -551,6 +567,7 @@ impl LoweringContext {
         self.symbol_map = saved_symbols;
         self.captured_locals = saved_captured;
         self.in_function = prev_in_function;
+        self.block_depth = prev_block_depth;
 
         let temp = self.builder.emit_instruction(
             Op::MakeClosure {
@@ -582,11 +599,19 @@ impl LoweringContext {
         let saved_symbols = self.symbol_map.clone();
         let saved_captured = std::mem::take(&mut self.captured_locals);
         let prev_in_function = self.in_function;
+        let prev_block_depth = self.block_depth;
         self.in_function = true;
+        self.block_depth = 0;
         self.captured_locals = collect_captured_in_block(&decl.body);
 
         let ret_ty = self.map_type_spec(&decl.return_type);
         self.builder.start_function(decl.name.name.clone(), ret_ty);
+        let min_arity = decl
+            .params
+            .iter()
+            .filter(|p| p.default.is_none())
+            .count() as u32;
+        self.builder.set_min_arity(min_arity);
 
         let mut param_cells = Vec::new();
         for param in &decl.params {
@@ -617,6 +642,7 @@ impl LoweringContext {
         self.symbol_map = saved_symbols;
         self.captured_locals = saved_captured;
         self.in_function = prev_in_function;
+        self.block_depth = prev_block_depth;
     }
 
     fn lower_struct_decl(&mut self, decl: &StructDecl) {
@@ -1223,6 +1249,15 @@ impl LoweringContext {
 
         match &*assign.target {
             Expression::Identifier(ident) => {
+                if assign.op == "is" && (self.in_function || self.block_depth > 0) {
+                    self.bind_local_or_cell(
+                        ident.name.clone(),
+                        value.clone(),
+                        IRType::Any,
+                        assign.span,
+                    );
+                    return value;
+                }
                 let binding = if let Some(binding) = self.symbol_map.get(&ident.name) {
                     binding.clone()
                 } else {
@@ -1328,7 +1363,9 @@ impl LoweringContext {
 
         // Then path
         self.builder.enter_block(then_block, "if_then".to_string());
+        let saved_then = self.enter_scope();
         self.lower_block(&if_stmt.body);
+        self.exit_scope(saved_then);
         self.builder
             .emit_terminator(TerminatorKind::Jump(merge_block), if_stmt.span);
 
@@ -1350,7 +1387,9 @@ impl LoweringContext {
 
             // elif then
             self.builder.enter_block(elif_then, "elif_then".to_string());
+            let saved_elif = self.enter_scope();
             self.lower_block(elif_body);
+            self.exit_scope(saved_elif);
             self.builder
                 .emit_terminator(TerminatorKind::Jump(merge_block), if_stmt.span);
 
@@ -1358,7 +1397,9 @@ impl LoweringContext {
         }
 
         if let Some(ref else_body) = if_stmt.else_body {
+            let saved_else = self.enter_scope();
             self.lower_block(else_body);
+            self.exit_scope(saved_else);
         }
         self.builder
             .emit_terminator(TerminatorKind::Jump(merge_block), if_stmt.span);
@@ -1396,7 +1437,9 @@ impl LoweringContext {
 
         self.builder
             .enter_block(body_block, "while_body".to_string());
+        let saved_while = self.enter_scope();
         self.lower_block(&while_stmt.body);
+        self.exit_scope(saved_while);
         self.builder
             .emit_terminator(TerminatorKind::Jump(cond_block), while_stmt.span);
 
@@ -1506,6 +1549,7 @@ impl LoweringContext {
             IRType::Any,
             for_stmt.span,
         );
+        let saved_for = self.enter_scope();
         let loop_param = self.builder.allocate_local(IRType::Any);
         self.symbol_map.insert(
             for_stmt.item.name.clone(),
@@ -1520,6 +1564,7 @@ impl LoweringContext {
         );
 
         self.lower_block(&for_stmt.body);
+        self.exit_scope(saved_for);
         self.builder
             .emit_terminator(TerminatorKind::Jump(inc_block), for_stmt.span);
 
@@ -1627,7 +1672,9 @@ impl LoweringContext {
 
             self.builder
                 .enter_block(body_block, "repeat_body".to_string());
+            let saved_rep = self.enter_scope();
             self.lower_block(&repeat_stmt.body);
+            self.exit_scope(saved_rep);
             self.builder
                 .emit_terminator(TerminatorKind::Jump(dec_block), repeat_stmt.span);
 
@@ -1697,7 +1744,9 @@ impl LoweringContext {
 
             self.builder
                 .enter_block(body_block, "repeat_body".to_string());
+            let saved_rep2 = self.enter_scope();
             self.lower_block(&repeat_stmt.body);
+            self.exit_scope(saved_rep2);
             self.builder
                 .emit_terminator(TerminatorKind::Jump(cond_block), repeat_stmt.span);
 
@@ -1737,7 +1786,9 @@ impl LoweringContext {
         // Try Body
         self.builder.enter_block(try_block, "try_body".to_string());
         self.try_depth += 1;
+        let saved_try = self.enter_scope();
         self.lower_block(&try_stmt.body);
+        self.exit_scope(saved_try);
         self.try_depth -= 1;
         if !self.builder.has_terminator() {
             self.builder
@@ -1753,7 +1804,9 @@ impl LoweringContext {
         // Catch Body
         self.builder
             .enter_block(catch_block, "catch_body".to_string());
+        let saved_catch = self.enter_scope();
         self.lower_block(&try_stmt.catch_body);
+        self.exit_scope(saved_catch);
         self.builder
             .emit_terminator(TerminatorKind::Jump(merge_block), try_stmt.span);
 
@@ -1769,6 +1822,8 @@ fn lookup_operator(op: &str) -> techscript_syntax::TokenKind {
         "-" => techscript_syntax::TokenKind::Minus,
         "*" => techscript_syntax::TokenKind::Star,
         "/" => techscript_syntax::TokenKind::Slash,
+        "//" => techscript_syntax::TokenKind::DoubleSlash,
+        "**" => techscript_syntax::TokenKind::DoubleStar,
         "%" => techscript_syntax::TokenKind::Percent,
         "<" => techscript_syntax::TokenKind::Less,
         "<=" => techscript_syntax::TokenKind::LessEqual,

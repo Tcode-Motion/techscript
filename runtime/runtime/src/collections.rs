@@ -142,7 +142,10 @@ pub fn map_get(map: &RuntimeValue, key: &str) -> Result<RuntimeValue, RuntimeErr
 
 /// Inserts or updates an entry in a map value, checking mutability.
 pub fn map_set(map: &RuntimeValue, key: String, val: RuntimeValue) -> Result<(), RuntimeError> {
-    if let RuntimeValue::Map { entries, is_const } = map {
+    if let RuntimeValue::Map {
+        entries, is_const, ..
+    } = map
+    {
         if *is_const {
             return Err(RuntimeError::new(
                 RuntimeErrorKind::InvalidOperation("Cannot mutate const map".to_string()),

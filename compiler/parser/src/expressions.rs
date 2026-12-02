@@ -480,7 +480,23 @@ impl<'a> Parser<'a> {
                 )))
             }
             TokenKind::Dot => {
-                let member = self.parse_identifier(reporter)?;
+                let tok = self.peek().clone();
+                let is_ident_or_kw = tok.kind == TokenKind::Identifier
+                    || tok
+                        .lexeme
+                        .chars()
+                        .next()
+                        .map(|c| c.is_alphabetic() || c == '_')
+                        .unwrap_or(false);
+                let member = if is_ident_or_kw {
+                    self.advance();
+                    techscript_common::Ident {
+                        name: tok.lexeme,
+                        span: tok.span,
+                    }
+                } else {
+                    self.parse_identifier(reporter)?
+                };
                 let span = Span::new(left.span().start, member.span.end);
                 Ok(Expression::Member(MemberExpr::new(
                     self.next_id(),

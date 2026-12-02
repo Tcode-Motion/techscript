@@ -9,6 +9,17 @@ impl StdlibRegistry {
             HashMap::new();
 
         exports.insert(
+            "now".to_string(),
+            Rc::new(StdFunction {
+                name: "now".to_string(),
+                arity: 0,
+                callback: |_ctx, _args| {
+                    Ok(RuntimeValue::Str(chrono::Utc::now().to_rfc3339()))
+                },
+            }),
+        );
+
+        exports.insert(
             "epoch".to_string(),
             Rc::new(StdFunction {
                 name: "epoch".to_string(),
@@ -44,6 +55,7 @@ impl StdlibRegistry {
                 name: "std.datetime".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

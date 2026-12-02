@@ -244,7 +244,15 @@ impl CompilationPipeline {
             .emit(&crate::events::CompilationEvent::BeforeOptimize { path });
         let opt_start = Instant::now();
         let mut module = lowered.module;
-        let opt_ctx = techscript_optimizer::OptimizationContext::new();
+        let mut opt_ctx = techscript_optimizer::OptimizationContext::new();
+        opt_ctx.level = match opts.profile {
+            BuildProfile::Debug => techscript_optimizer::OptimizationLevel::O1,
+            BuildProfile::Release => techscript_optimizer::OptimizationLevel::O2,
+            BuildProfile::ReleaseFast => techscript_optimizer::OptimizationLevel::O3,
+            BuildProfile::ReleaseSmall => techscript_optimizer::OptimizationLevel::Os,
+        };
+        opt_ctx.debug_mode = matches!(opts.profile, BuildProfile::Debug);
+        opt_ctx.size_mode = matches!(opts.profile, BuildProfile::ReleaseSmall);
         let opt_res = techscript_optimizer::optimize(&mut module, &opt_ctx);
         let opt_dur = opt_start.elapsed();
         self.events
@@ -387,10 +395,14 @@ impl CompilationPipeline {
                         }
                         _ => techscript_errors::ErrorCode::E1011,
                     };
+                    let raw_msg = match &e {
+                        techscript_vm::VMError::TypeError(msg) => msg.clone(),
+                        _ => e.to_string(),
+                    };
                     let diag = techscript_errors::Diagnostic::new(
                         techscript_errors::DiagnosticLevel::Error,
                         code,
-                        e.to_string(),
+                        raw_msg,
                         span.unwrap_or_else(techscript_common::Span::dummy),
                     );
                     let rich = RichDiagnostic::from_legacy(&diag, result.file_id);

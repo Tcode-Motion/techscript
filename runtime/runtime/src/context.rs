@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 /// Security capabilities for sandboxing standard library system APIs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
@@ -108,6 +109,7 @@ pub struct RuntimeConfig {
     pub enable_assertions: bool,
     pub capabilities: HashSet<Capability>,
     pub policy: Option<CapabilityPolicy>,
+    pub script_args: Option<Vec<String>>,
 }
 
 impl Default for RuntimeConfig {
@@ -123,6 +125,7 @@ impl Default for RuntimeConfig {
             enable_assertions: true,
             capabilities,
             policy: None,
+            script_args: None,
         }
     }
 }
@@ -254,7 +257,7 @@ impl RuntimeConfig {
 /// Safe registry table mapping integer handles to OS and platform objects.
 pub struct ResourceTable {
     next_id: u32,
-    resources: HashMap<u32, Box<dyn Any>>,
+    resources: HashMap<u32, Box<dyn Any + Send>>,
 }
 
 impl Default for ResourceTable {
@@ -271,7 +274,7 @@ impl ResourceTable {
         }
     }
 
-    pub fn insert<T: Any>(&mut self, resource: T) -> u32 {
+    pub fn insert<T: Any + Send>(&mut self, resource: T) -> u32 {
         let id = self.next_id;
         self.next_id += 1;
         self.resources.insert(id, Box::new(resource));
@@ -310,14 +313,22 @@ pub type CallableInvoker = dyn Fn(
     Vec<crate::value::RuntimeValue>,
 ) -> Result<crate::value::RuntimeValue, crate::error::RuntimeError>;
 
+/// Callback type allowing `thread.spawn` to launch a function on a fresh engine thread.
+pub type ThreadSpawner = dyn Fn(
+    &mut RuntimeContext,
+    &crate::value::RuntimeValue,
+    Vec<crate::value::SharedValue>,
+) -> Result<std::thread::JoinHandle<()>, crate::error::RuntimeError>;
+
 /// The state execution context passed through compiler interpreters.
 pub struct RuntimeContext {
     pub config: RuntimeConfig,
     pub global_env: Rc<RefCell<Environment>>,
     pub registry: NativeRegistry,
-    pub resources: Rc<RefCell<ResourceTable>>,
+    pub resources: Arc<Mutex<ResourceTable>>,
     pub script_args: Vec<String>,
     pub callable_invoker: Option<Rc<CallableInvoker>>,
+    pub thread_spawner: Option<Rc<ThreadSpawner>>,
     pub recursion_depth: usize,
 }
 
@@ -325,13 +336,18 @@ impl RuntimeContext {
     /// Creates a RuntimeContext using the config.
     pub fn new(config: RuntimeConfig) -> Self {
         let global_env = Rc::new(RefCell::new(Environment::new(None)));
+        let script_args = config
+            .script_args
+            .clone()
+            .unwrap_or_else(|| std::env::args().skip(1).collect());
         Self {
             config,
             global_env,
             registry: NativeRegistry::new(),
-            resources: Rc::new(RefCell::new(ResourceTable::new())),
-            script_args: std::env::args().skip(1).collect(),
+            resources: Arc::new(Mutex::new(ResourceTable::new())),
+            script_args,
             callable_invoker: None,
+            thread_spawner: None,
             recursion_depth: 0,
         }
     }
@@ -342,9 +358,10 @@ impl RuntimeContext {
             config: self.config.clone(),
             global_env: Rc::clone(&self.global_env),
             registry: NativeRegistry::new(),
-            resources: Rc::clone(&self.resources),
+            resources: Arc::clone(&self.resources),
             script_args: self.script_args.clone(),
             callable_invoker: self.callable_invoker.clone(),
+            thread_spawner: self.thread_spawner.clone(),
             recursion_depth: self.recursion_depth + 1,
         }
     }

@@ -53,6 +53,7 @@ macro_rules! execute_request {
         Ok(RuntimeValue::Map {
             entries: Rc::new(RefCell::new(res_map)),
             is_const: false,
+                module_name: None,
         })
     }};
 }
@@ -90,6 +91,7 @@ impl StdlibRegistry {
                                     return Ok(RuntimeValue::Map {
                                         entries: Rc::new(RefCell::new(res_map)),
                                         is_const: false,
+                module_name: None,
                                     });
                                 }
                             }
@@ -103,6 +105,7 @@ impl StdlibRegistry {
                         return Ok(RuntimeValue::Map {
                             entries: Rc::new(RefCell::new(res_map)),
                             is_const: false,
+                module_name: None,
                         });
                     }
 
@@ -190,6 +193,7 @@ impl StdlibRegistry {
                             RuntimeValue::Map {
                                 entries: Rc::new(RefCell::new(headers_map)),
                                 is_const: false,
+                module_name: None,
                             },
                         );
                         req_map.insert("body".to_string(), RuntimeValue::Str(body));
@@ -197,6 +201,7 @@ impl StdlibRegistry {
                         let req_val = RuntimeValue::Map {
                             entries: Rc::new(RefCell::new(req_map)),
                             is_const: false,
+                module_name: None,
                         };
 
                         let (status, content_type, resp_body) =
@@ -258,6 +263,7 @@ impl StdlibRegistry {
                 name: "std.http".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Network],
             },
         );

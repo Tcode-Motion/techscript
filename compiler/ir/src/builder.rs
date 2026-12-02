@@ -166,6 +166,13 @@ impl IRBuilder {
         local_id
     }
 
+    /// Sets the minimum required argument count for the current function.
+    pub fn set_min_arity(&mut self, min_arity: u32) {
+        if let Some(ref mut func) = self.current_function {
+            func.min_arity = min_arity;
+        }
+    }
+
     /// Allocates local variable storage in the current function.
     pub fn allocate_local(&mut self, ty: IRType) -> LocalId {
         let local_id = self.next_local_id();

@@ -119,6 +119,22 @@ impl SymbolTable {
         add("database");
         add("graphics");
         add("ai");
+        add("sqlite");
+        add("file");
+        add("env");
+        add("image");
+        add("canvas");
+        add("process");
+        add("os");
+        add("socket");
+        add("time");
+        add("ini");
+        add("jwt");
+        add("web");
+        add("cache");
+        add("redis");
+        add("async");
+        add("parallel");
 
         // ── Miscellaneous globals used in existing stdlib code ───────────────
         add("push");

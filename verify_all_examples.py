@@ -48,6 +48,8 @@ def verify_single_example(tsc_path, root, file):
             cmd.extend(["--allow-read", "--allow-write"])
         elif "/examples/database/" in norm_path or norm_path.startswith("examples/database/"):
             cmd.append("--allow-write")
+        elif "/examples/threads/" in norm_path or norm_path.startswith("examples/threads/"):
+            cmd.append("--allow-run")
         result = subprocess.run(
             cmd,
             capture_output=True,

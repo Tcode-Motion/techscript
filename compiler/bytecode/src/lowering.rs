@@ -40,7 +40,8 @@ impl BytecodeLowerer {
         bc_module.exports = module.exports.clone();
 
         for func in &module.functions {
-            let lowerer = BytecodeLowerer::new(func.name.clone(), func.params.len() as u32);
+            let mut lowerer = BytecodeLowerer::new(func.name.clone(), func.params.len() as u32);
+            lowerer.builder.min_arity = func.min_arity;
             let bc_func = lowerer.lower_function(func);
             bc_module.functions.push(bc_func);
         }

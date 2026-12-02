@@ -103,13 +103,21 @@ pub enum Commands {
         #[arg(long = "double-click")]
         double_click: bool,
 
-        /// Allow FileSystem read access (optionally confined to a path)
-        #[arg(long = "allow-read", num_args = 0..=1, default_missing_value = "*")]
-        allow_read: Option<String>,
+        /// Allow unrestricted FileSystem read access
+        #[arg(long = "allow-read")]
+        allow_read: bool,
 
-        /// Allow FileSystem write access (optionally confined to a path)
-        #[arg(long = "allow-write", num_args = 0..=1, default_missing_value = "*")]
-        allow_write: Option<String>,
+        /// Allow FileSystem read access confined to a specific path
+        #[arg(long = "allow-read-path", value_name = "PATH")]
+        allow_read_path: Option<String>,
+
+        /// Allow unrestricted FileSystem write access
+        #[arg(long = "allow-write")]
+        allow_write: bool,
+
+        /// Allow FileSystem write access confined to a specific path
+        #[arg(long = "allow-write-path", value_name = "PATH")]
+        allow_write_path: Option<String>,
 
         /// Allow Network access
         #[arg(long = "allow-net")]
@@ -126,6 +134,10 @@ pub enum Commands {
         /// Grant all capabilities for this run only
         #[arg(long = "allow-all")]
         allow_all: bool,
+
+        /// Trailing arguments passed to the script (`env.args`)
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 
     /// Compiles project sources to a bytecode bundle
@@ -238,10 +250,14 @@ pub enum Commands {
         target: Option<String>,
     },
 
-    /// Generates documentation from triple-slash (///) comments
+    /// Generates documentation from triple-slash (///) comments or stdlib registry
     Doc {
         /// Optional path to extract docs from
         path: Option<String>,
+
+        /// Generate docs/StdlibReference.md directly from the stdlib registry
+        #[arg(long)]
+        stdlib: bool,
     },
 
     /// Discovers and runs integration tests (*_test.txs)

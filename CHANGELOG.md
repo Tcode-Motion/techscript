@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.3.0] — 2026-12-02 — **TechScript 2.3.0 — Master Fix, Security, Stdlib Audit & VM Speed**
+
+> **Release Tag:** `v2.3.0`  
+> **Release Name:** `TechScript 2.3.0 — Master Fix, Security, Stdlib Audit & VM Speed`  
+> **License:** Apache License 2.0  
+
+### Breaking Changes
+
+- **BREAKING (`1A`) Numeric Promotion, Exact Equality & Strict Indexing**: `int op float` now promotes to `float` for `+`, `-`, `*`, `/`, `%`, and `<`, `<=`, `>`, `>=` in both VM and interpreter. `/` is always true division (`7 / 2 == 3.5`); use `//` for integer division (`7 // 2 == 3`). `Int == Float` compares exact mathematical values without `i64 -> f64` precision loss (`2.0 == 2` is `true`, `NaN == NaN` is `false`, `"1" == 1` stays `false`). Using a `float` as a list/string/tuple index now raises a `TypeError` instead of silently truncating. **Migration:** replace `items[a / 2]` with `items[a // 2]`.
+- **BREAKING (`1B`) Call-Site Arity & Unknown Module Fields**: User-defined functions now enforce `min_arity <= args.len() <= param_count` at call sites in both engines. Accessing an unknown field on a stdlib/module namespace raises an error listing available exports instead of returning `none` (data maps still return `none`). **Migration:** pass all required arguments and use valid module export names.
+- **BREAKING (`1F`) `regex` Module Exports**: Renamed `regex.match` to `regex.matches(pattern, text)` (alongside `full_match`, `find`, `find_all`, `captures`, `replace`) to avoid colliding with the `match` keyword. **Migration:** replace `regex.match(p, s)` with `regex.matches(p, s)`.
+- **BREAKING (`1J`) Block-Scoped `is`**: `x is 20` inside any nested block (`if`, `for`, `while`, `repeat`, `try`) now creates a block-local shadow (including at top level where `block_depth > 0`), matching the interpreter. **Migration:** use `x becomes 20` when mutating an outer variable from inside a block.
+- **BREAKING (`1J`) Boolean `--allow-read` / `--allow-write` Flags**: `--allow-read` and `--allow-write` are now boolean flags; use `--allow-read-path=<PATH>` / `--allow-write-path=<PATH>` for path-scoped CLI grants. **Migration:** replace `--allow-read=/path` with `--allow-read-path=/path`.
+
+### Added & Fixed
+
+- **Safe Concurrency (`1C`)**: Removed unsound `Box::into_raw` `Rc` pointer cast in `std.thread`; shared `RuntimeContext.resources` via `Arc<Mutex<ResourceTable>>`; added `Send`-safe `SharedValue` / `RuntimeValue::Shared` (`shared`, `shared_get`, `shared_set`, `shared_add`, `.get()`, `.set()`, `.add()`); propagated full `RuntimeConfig` (including `policy`) to spawned VM and interpreter threads.
+- **Stdlib Capability Audit (`1D`) & Project Manifests (`1G`)**: Enforced `check_read`/`check_write` in `sqlite` (`:memory:` exempt), `image`, `compress`, `graphics`, and `canvas`. Updated `ConfigManager::load` to probe `techscript.toml`, `tech.toml`, `webforge.toml`, and `appforge.toml` from `find_manifest_dir` and fail closed when a manifest omits `capabilities`.
+- **Trailing Script Args (`1E`)**: `tsc run <file> [args...]` forwards `[file, ...args]` into `env.args` / `env.args()` without requiring `Environment` capability.
+- **Map Keys (`1H`) & Stdlib Polish (`1I`, `1J`)**: Map indexing accepts `string`, `int`, and `bool` keys and rejects others; `m["k"] is "v"` works at statement level. Added `math.pi`, `math.e`, `collections.reverse` (in-place), strict `collections.sort`, `datetime.now()`, `uuid.v4`, `encoding.to_base64`/`from_base64`, `csv.encode`/`decode`, `benchmark.run` 2-arg and 3-arg forms, `tsc doc --stdlib`, `stdlib_audit_test`, doubled `TypeError[E1011]:` prefix fix, and AppForge `doctor::verify_prerequisites`.
+- **VM Performance & Differential CI (`1K`, `P1`)**: Added profile-gated `ConstantFolding`/`DeadCodeElimination`, VM numeric fast-paths and peephole superinstructions (`LoadLocalAdd`, `IncLocalInt`, `LessJumpIfFalse`), `FieldLoad` inline cache, `v230_regression_tests` differential suite, and `benchmarks/run_suite.py` regenerating `docs/Performance.md`.
+
+---
+
 ## [2.2.0] — 2026-12-02 — **TechScript 2.2.0 — Correctness, Closures, Diagnostics & Sandboxing**
 
 > **Release Tag:** `v2.2.0`  
@@ -21,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Real Looping HTTP Server & Benchmarks**: `http.listen(port, handler)` now loops over incoming HTTP/1.1 connections and invokes TechScript functions/closures via `RuntimeContext::call_value`; `benchmark.run(fn, [iterations])` and `tsc benchmark "code" --iterations N` execute real timed iterations.
 - **Stdlib & String Completeness**: Added `math.max` / `math.min`, `random.random()` (0-arg `[0.0, 1.0)`) and `random.range(min, max)`, `env.args` as a `List`, Unicode scalar indexing `s[i]` / `s[a..b]` and char-count `length(s)`, `\{` and `{{` string brace escapes with `E0021` help, and structural `==` / `!=` for collections in the VM.
 - **Regression Suite**: Added `cli/tests/v220_regression_tests.rs` covering all Phase 1–4 fixes across both VM and interpreter.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
 
 ### Fixed
 
@@ -46,6 +75,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Unified `length(x)` & `collections.length(x)`**: Implemented `length` once in `techscript_runtime::native_function::runtime_value_length` (plus `runtime/builtins` for the interpreter) for lists, strings, and maps; removed `len` alias.
 - **Error & Warning Reference (`docs/errors.md`)**: Documented all compiler, semantic, DSL, and VM diagnostic codes (`E0001`–`E1050`, `W0001`–`W0015`, `TSW1001`–`TSI3001`).
 - **Release CI Gate**: `.github/workflows/release.yml` now runs `cargo test --workspace` and `verify_all_examples.py` against the release binary before publishing.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
 
 ### Fixed
 
@@ -77,6 +111,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **AppForge Pure-TechScript Android Companion App**: Verified release APK `dist/TechScript-AppForge-v2.0.0-release.apk` with v2 scheme signing and hardware integration.
 - **Structured Media Asset Storage**: Organized `docs/assets/` (`brand/`, `app/`, `website/`, `video/`) with screenshot workflow.
 
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
+
 ### Fixed
 
 - **Parser Dedent & Block Consumption**: Parser now safely consumes trailing dedent tokens after delimited DSL blocks and at top-level program boundaries.
@@ -101,6 +140,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full Conformance Test Suite**: 12 comprehensive end-to-end tests validating multi-page layout, responsive CSS animations, interactive button state, form validation, reusable components, API data fetching, real backend JSON endpoints, SQLite persistence, 3D CSG modeling, 3rd-party JS interop, deep URL routing, and production build generation.
 - **Cross-Platform Release Automation**: Automated CI/CD workflows building Windows (`x86_64`), Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Android Termux (`aarch64-linux-android`) with SHA-256 checksums and automated GitHub Pages deployment for `is-a.dev/techscript/`.
 
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
+
 ### Fixed
 
 - Block parsing: container boundary termination for nested blocks (`stats`, `timeline`, `accordion`, `tabs`, `item`, `step`, `milestone`, `tab`, `alert`) without premature loop exits.
@@ -116,6 +160,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tsc lint --fix` support for applying safe linter fixes from the command line.
 - Additional stdlib registration and behavior tests across database, CSV, JWT, PDF, FTP, math, media, and notification modules.
 - Additional AST, parser, runtime, web, and package-manager coverage for previously untested paths.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
 
 ### Fixed
 

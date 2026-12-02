@@ -200,9 +200,19 @@ impl VM {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
                     let res = match (&left, &right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a + b),
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Int(a.checked_add(*b).ok_or_else(|| {
+                                VMError::RuntimeException("Integer overflow in '+'".to_string())
+                            })?)
+                        }
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a + b)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float(*a as f64 + b)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float(a + *b as f64)
                         }
                         (RuntimeValue::Str(a), RuntimeValue::Str(b)) => {
                             let mut combined = String::with_capacity(a.len() + b.len());
@@ -239,9 +249,19 @@ impl VM {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
                     let res = match (&left, &right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a - b),
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Int(a.checked_sub(*b).ok_or_else(|| {
+                                VMError::RuntimeException("Integer overflow in '-'".to_string())
+                            })?)
+                        }
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a - b)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float(*a as f64 - b)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float(a - *b as f64)
                         }
                         _ => {
                             return Err(VMError::TypeError(format!(
@@ -258,9 +278,19 @@ impl VM {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
                     let res = match (&left, &right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a * b),
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Int(a.checked_mul(*b).ok_or_else(|| {
+                                VMError::RuntimeException("Integer overflow in '*'".to_string())
+                            })?)
+                        }
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a * b)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float(*a as f64 * b)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float(a * *b as f64)
                         }
                         _ => {
                             return Err(VMError::TypeError(format!(
@@ -276,17 +306,11 @@ impl VM {
                 Opcode::Div => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (&left, &right) {
-                        (RuntimeValue::Int(_), RuntimeValue::Int(0)) => {
-                            return Err(VMError::DivisionByZero)
-                        }
-                        (RuntimeValue::Float(_), RuntimeValue::Float(f)) if *f == 0.0 => {
-                            return Err(VMError::DivisionByZero)
-                        }
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a / b),
-                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
-                            RuntimeValue::Float(a / b)
-                        }
+                    let (f1, f2) = match (&left, &right) {
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => (*a as f64, *b as f64),
+                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => (*a, *b),
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => (*a as f64, *b),
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => (*a, *b as f64),
                         _ => {
                             return Err(VMError::TypeError(format!(
                                 "cannot divide {} by {} with '/'",
@@ -295,7 +319,10 @@ impl VM {
                             )))
                         }
                     };
-                    self.stack.push(res)?;
+                    if f2 == 0.0 {
+                        return Err(VMError::DivisionByZero);
+                    }
+                    self.stack.push(RuntimeValue::Float(f1 / f2))?;
                 }
 
                 Opcode::Mod => {
@@ -345,7 +372,9 @@ impl VM {
                             return Err(VMError::DivisionByZero)
                         }
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
-                            RuntimeValue::Int(a.wrapping_div(*b))
+                            RuntimeValue::Int(a.checked_div(*b).ok_or_else(|| {
+                                VMError::RuntimeException("Integer overflow in '//'".to_string())
+                            })?)
                         }
                         _ => {
                             return Err(VMError::TypeError(format!(
@@ -501,6 +530,14 @@ impl VM {
                     let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a < b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a < b,
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            techscript_runtime::value::cmp_int_float(*a, *b)
+                                == Some(std::cmp::Ordering::Less)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            techscript_runtime::value::cmp_int_float(*b, *a)
+                                == Some(std::cmp::Ordering::Greater)
+                        }
                         _ => {
                             return Err(VMError::TypeError(format!(
                                 "cannot compare {} and {} with '<'",
@@ -518,6 +555,14 @@ impl VM {
                     let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a <= b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a <= b,
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => matches!(
+                            techscript_runtime::value::cmp_int_float(*a, *b),
+                            Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+                        ),
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => matches!(
+                            techscript_runtime::value::cmp_int_float(*b, *a),
+                            Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+                        ),
                         _ => {
                             return Err(VMError::TypeError(format!(
                                 "cannot compare {} and {} with '<='",
@@ -535,6 +580,14 @@ impl VM {
                     let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a > b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a > b,
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            techscript_runtime::value::cmp_int_float(*a, *b)
+                                == Some(std::cmp::Ordering::Greater)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            techscript_runtime::value::cmp_int_float(*b, *a)
+                                == Some(std::cmp::Ordering::Less)
+                        }
                         _ => {
                             return Err(VMError::TypeError(format!(
                                 "cannot compare {} and {} with '>'",
@@ -546,12 +599,133 @@ impl VM {
                     self.stack.push(RuntimeValue::Bool(res))?;
                 }
 
+                Opcode::IncLocalInt => {
+                    if let Some(Operand::LocalIndex(l_idx)) = inst_operands.first() {
+                        let slot = frame.base_pointer + *l_idx as usize;
+                        let val = self.stack.get(slot)?;
+                        match val {
+                            RuntimeValue::Int(i) => {
+                                let next = i.checked_add(1).ok_or_else(|| {
+                                    VMError::RuntimeException(
+                                        "Integer overflow in '+'".to_string(),
+                                    )
+                                })?;
+                                self.stack.set(slot, RuntimeValue::Int(next))?;
+                            }
+                            other => {
+                                return Err(VMError::TypeError(format!(
+                                    "cannot add {} and int with '+'",
+                                    other.runtime_type()
+                                )));
+                            }
+                        }
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+
+                Opcode::LoadLocalAdd => {
+                    if let Some(Operand::LocalIndex(l_idx)) = inst_operands.first() {
+                        let slot = frame.base_pointer + *l_idx as usize;
+                        let left = self.stack.pop()?;
+                        let right = self.stack.get(slot)?;
+                        let res = match (&left, right) {
+                            (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                                RuntimeValue::Int(a.checked_add(*b).ok_or_else(|| {
+                                    VMError::RuntimeException(
+                                        "Integer overflow in '+'".to_string(),
+                                    )
+                                })?)
+                            }
+                            (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
+                                RuntimeValue::Float(a + b)
+                            }
+                            (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                                RuntimeValue::Float(*a as f64 + b)
+                            }
+                            (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                                RuntimeValue::Float(a + *b as f64)
+                            }
+                            (RuntimeValue::Str(a), RuntimeValue::Str(b)) => {
+                                let mut combined = String::with_capacity(a.len() + b.len());
+                                combined.push_str(a);
+                                combined.push_str(b);
+                                RuntimeValue::Str(combined)
+                            }
+                            (
+                                RuntimeValue::List { items: a, .. },
+                                RuntimeValue::List { items: b, .. },
+                            ) => {
+                                let a_borrow = a.borrow();
+                                let b_borrow = b.borrow();
+                                let mut combined =
+                                    Vec::with_capacity(a_borrow.len() + b_borrow.len());
+                                combined.extend(a_borrow.iter().cloned());
+                                combined.extend(b_borrow.iter().cloned());
+                                RuntimeValue::List {
+                                    items: std::rc::Rc::new(std::cell::RefCell::new(combined)),
+                                    is_const: false,
+                                }
+                            }
+                            _ => {
+                                return Err(VMError::TypeError(format!(
+                                    "cannot add {} and {} with '+'",
+                                    left.runtime_type(),
+                                    right.runtime_type()
+                                )))
+                            }
+                        };
+                        self.stack.push(res)?;
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+
+                Opcode::LessJumpIfFalse => {
+                    if let Some(Operand::JumpOffset(offset)) = inst_operands.first() {
+                        let right = self.stack.pop()?;
+                        let left = self.stack.pop()?;
+                        let cond = match (&left, &right) {
+                            (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a < b,
+                            (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a < b,
+                            (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                                techscript_runtime::value::cmp_int_float(*a, *b)
+                                    == Some(std::cmp::Ordering::Less)
+                            }
+                            (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                                techscript_runtime::value::cmp_int_float(*b, *a)
+                                    == Some(std::cmp::Ordering::Greater)
+                            }
+                            _ => {
+                                return Err(VMError::TypeError(format!(
+                                    "cannot compare {} and {} with '<'",
+                                    left.runtime_type(),
+                                    right.runtime_type()
+                                )))
+                            }
+                        };
+                        if !cond {
+                            frame.ip = ((frame.ip as i32 - 1) + offset) as usize;
+                        }
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+
                 Opcode::GreaterEqual => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
                     let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a >= b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a >= b,
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => matches!(
+                            techscript_runtime::value::cmp_int_float(*a, *b),
+                            Some(std::cmp::Ordering::Greater | std::cmp::Ordering::Equal)
+                        ),
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => matches!(
+                            techscript_runtime::value::cmp_int_float(*b, *a),
+                            Some(std::cmp::Ordering::Less | std::cmp::Ordering::Equal)
+                        ),
                         _ => {
                             return Err(VMError::TypeError(format!(
                                 "cannot compare {} and {} with '>='",
@@ -624,8 +798,24 @@ impl VM {
                                         ));
                                     }
 
-                                    let local_count =
-                                        self.module.functions[target_idx].local_count as usize;
+                                    let target_func = &self.module.functions[target_idx];
+                                    let min_arity = target_func.min_arity as usize;
+                                    let max_arity = target_func.param_count as usize;
+                                    if args.len() < min_arity || args.len() > max_arity {
+                                        let expected = if min_arity == max_arity {
+                                            format!("{}", max_arity)
+                                        } else {
+                                            format!("{}..={}", min_arity, max_arity)
+                                        };
+                                        return Err(VMError::RuntimeException(format!(
+                                            "Arity mismatch: '{}' expected {} argument(s), got {}",
+                                            target_func.name,
+                                            expected,
+                                            args.len()
+                                        )));
+                                    }
+
+                                    let local_count = target_func.local_count as usize;
                                     let bp = self.stack.len();
                                     for arg in args {
                                         self.stack.push(arg)?;
@@ -661,8 +851,24 @@ impl VM {
                                     ));
                                 }
 
-                                let local_count =
-                                    self.module.functions[target_idx].local_count as usize;
+                                let target_func = &self.module.functions[target_idx];
+                                let min_arity = target_func.min_arity as usize;
+                                let max_arity = target_func.param_count as usize;
+                                if args.len() < min_arity || args.len() > max_arity {
+                                    let expected = if min_arity == max_arity {
+                                        format!("{}", max_arity)
+                                    } else {
+                                        format!("{}..={}", min_arity, max_arity)
+                                    };
+                                    return Err(VMError::RuntimeException(format!(
+                                        "Arity mismatch: '{}' expected {} argument(s), got {}",
+                                        target_func.name,
+                                        expected,
+                                        args.len()
+                                    )));
+                                }
+
+                                let local_count = target_func.local_count as usize;
                                 let bp = self.stack.len();
                                 for arg in args {
                                     self.stack.push(arg)?;
@@ -688,9 +894,12 @@ impl VM {
                                             .position(|f| f.name == func_name)
                                             .ok_or(VMError::InvalidFunction(0))?;
 
-                                        let mut sub_vm = VM::new(self.module.clone());
-                                        sub_vm.ctx.config.capabilities =
-                                            self.ctx.config.capabilities.clone();
+                                        let mut sub_vm =
+                                            VM::with_config(self.module.clone(), self.ctx.config.clone());
+                                        sub_vm.ctx.resources =
+                                            std::sync::Arc::clone(&self.ctx.resources);
+                                        sub_vm.ctx.script_args = self.ctx.script_args.clone();
+                                        sub_vm.initialize_std();
                                         sub_vm.frames.push(CallFrame::new(target_idx as u32, 0));
                                         sub_vm.running = true;
                                         let val = sub_vm.execute_loop()?;
@@ -704,37 +913,9 @@ impl VM {
                                         let future = RuntimeValue::Map {
                                             entries: Rc::new(RefCell::new(fut_map)),
                                             is_const: false,
+                module_name: None,
                                         };
                                         self.stack.push(future)?;
-                                        return Ok(None);
-                                    }
-                                }
-                                if func.name() == "spawn" {
-                                    if let Some(RuntimeValue::Str(func_name)) =
-                                        args.first().cloned()
-                                    {
-                                        let target_idx = self
-                                            .module
-                                            .functions
-                                            .iter()
-                                            .position(|f| f.name == func_name)
-                                            .ok_or(VMError::InvalidFunction(0))?;
-
-                                        let module_clone = self.module.clone();
-                                        let capabilities_clone =
-                                            self.ctx.config.capabilities.clone();
-                                        let handle = std::thread::spawn(move || {
-                                            let mut sub_vm = VM::new(module_clone);
-                                            sub_vm.ctx.config.capabilities = capabilities_clone;
-                                            sub_vm
-                                                .frames
-                                                .push(CallFrame::new(target_idx as u32, 0));
-                                            sub_vm.running = true;
-                                            sub_vm.execute_loop().ok();
-                                        });
-                                        let handle_id =
-                                            self.ctx.resources.borrow_mut().insert(handle);
-                                        self.stack.push(RuntimeValue::Int(handle_id as i64))?;
                                         return Ok(None);
                                     }
                                 }
@@ -875,6 +1056,7 @@ impl VM {
                         self.stack.push(RuntimeValue::Map {
                             entries: Rc::new(RefCell::new(entries)),
                             is_const: false,
+                module_name: None,
                         })?;
                     } else {
                         return Err(VMError::InvalidOpcode);
@@ -884,22 +1066,58 @@ impl VM {
                 Opcode::IndexLoad => {
                     let index = self.stack.pop()?;
                     let base = self.stack.pop()?;
-                    match index {
-                        RuntimeValue::Int(idx) => {
-                            let res = collections::list_get(&base, idx)
-                                .map_err(|e| VMError::RuntimeException(e.to_string()))?;
-                            self.stack.push(res)?;
-                        }
-                        RuntimeValue::List { items, .. } => {
-                            let res = collections::slice_get(&base, &items.borrow())
+                    match &base {
+                        RuntimeValue::List { .. } | RuntimeValue::Str(_) => match &index {
+                            RuntimeValue::Int(idx) => {
+                                let res = collections::list_get(&base, *idx)
+                                    .map_err(|e| VMError::RuntimeException(e.to_string()))?;
+                                self.stack.push(res)?;
+                            }
+                            RuntimeValue::List { items, .. } => {
+                                let res = collections::slice_get(&base, &items.borrow())
+                                    .map_err(|e| VMError::RuntimeException(e.to_string()))?;
+                                self.stack.push(res)?;
+                            }
+                            other => {
+                                return Err(VMError::TypeError(format!(
+                                    "list/string indices must be integers, not {}",
+                                    other.runtime_type()
+                                )));
+                            }
+                        },
+                        RuntimeValue::Tuple(elements) => match &index {
+                            RuntimeValue::Int(idx) => {
+                                let len = elements.len() as i64;
+                                let final_idx = if *idx < 0 { len + *idx } else { *idx };
+                                if final_idx < 0 || final_idx >= len {
+                                    return Err(VMError::RuntimeException(
+                                        "Index out of bounds".to_string(),
+                                    ));
+                                }
+                                self.stack.push(elements[final_idx as usize].clone())?;
+                            }
+                            other => {
+                                return Err(VMError::TypeError(format!(
+                                    "tuple indices must be integers, not {}",
+                                    other.runtime_type()
+                                )));
+                            }
+                        },
+                        RuntimeValue::Map { .. } => {
+                            let key = index.try_into_map_key().map_err(|_| {
+                                VMError::TypeError(
+                                    "map keys must be strings, ints, or bools".to_string(),
+                                )
+                            })?;
+                            let res = collections::map_get(&base, &key)
                                 .map_err(|e| VMError::RuntimeException(e.to_string()))?;
                             self.stack.push(res)?;
                         }
                         other => {
-                            let key = other.to_string();
-                            let res = collections::map_get(&base, &key)
-                                .map_err(|e| VMError::RuntimeException(e.to_string()))?;
-                            self.stack.push(res)?;
+                            return Err(VMError::TypeError(format!(
+                                "cannot index {}",
+                                other.runtime_type()
+                            )));
                         }
                     }
                 }
@@ -908,15 +1126,33 @@ impl VM {
                     let value = self.stack.pop()?;
                     let index = self.stack.pop()?;
                     let base = self.stack.pop()?;
-                    match index {
-                        RuntimeValue::Int(idx) => {
-                            collections::list_set(&base, idx, value.clone())
+                    match &base {
+                        RuntimeValue::List { .. } => match &index {
+                            RuntimeValue::Int(idx) => {
+                                collections::list_set(&base, *idx, value.clone())
+                                    .map_err(|e| VMError::RuntimeException(e.to_string()))?;
+                            }
+                            other => {
+                                return Err(VMError::TypeError(format!(
+                                    "list indices must be integers, not {}",
+                                    other.runtime_type()
+                                )));
+                            }
+                        },
+                        RuntimeValue::Map { .. } => {
+                            let key = index.try_into_map_key().map_err(|_| {
+                                VMError::TypeError(
+                                    "map keys must be strings, ints, or bools".to_string(),
+                                )
+                            })?;
+                            collections::map_set(&base, key, value.clone())
                                 .map_err(|e| VMError::RuntimeException(e.to_string()))?;
                         }
                         other => {
-                            let key = other.to_string();
-                            collections::map_set(&base, key, value.clone())
-                                .map_err(|e| VMError::RuntimeException(e.to_string()))?;
+                            return Err(VMError::TypeError(format!(
+                                "cannot index-assign {}",
+                                other.runtime_type()
+                            )));
                         }
                     }
                     self.stack.push(value)?;
@@ -941,8 +1177,83 @@ impl VM {
 
                         let base = self.stack.pop()?;
                         let res = match &base {
-                            RuntimeValue::Map { .. } => collections::map_get(&base, name)
-                                .map_err(|e| VMError::RuntimeException(e.to_string()))?,
+                            RuntimeValue::Map {
+                                entries,
+                                is_const,
+                                module_name,
+                            } => {
+                                let cache_key = (frame.function_idx, frame.ip - 1);
+                                let entries_ptr = Rc::as_ptr(entries) as usize;
+                                if *is_const && !self.debugger.is_enabled() {
+                                    if let Some((cached_ptr, cached_val)) =
+                                        self.field_cache.get(&cache_key)
+                                    {
+                                        if *cached_ptr == entries_ptr {
+                                            cached_val.clone()
+                                        } else if let Some(val) = entries.borrow().get(name) {
+                                            self.field_cache
+                                                .insert(cache_key, (entries_ptr, val.clone()));
+                                            val.clone()
+                                        } else if let Some(mod_name) = module_name {
+                                            let mut available: Vec<String> =
+                                                entries.borrow().keys().cloned().collect();
+                                            available.sort();
+                                            return Err(VMError::RuntimeException(format!(
+                                                "Module '{}' has no export '{}'. Available exports: {}",
+                                                mod_name,
+                                                name,
+                                                available.join(", ")
+                                            )));
+                                        } else {
+                                            RuntimeValue::Null
+                                        }
+                                    } else if let Some(val) = entries.borrow().get(name) {
+                                        self.field_cache
+                                            .insert(cache_key, (entries_ptr, val.clone()));
+                                        val.clone()
+                                    } else if let Some(mod_name) = module_name {
+                                        let mut available: Vec<String> =
+                                            entries.borrow().keys().cloned().collect();
+                                        available.sort();
+                                        return Err(VMError::RuntimeException(format!(
+                                            "Module '{}' has no export '{}'. Available exports: {}",
+                                            mod_name,
+                                            name,
+                                            available.join(", ")
+                                        )));
+                                    } else {
+                                        RuntimeValue::Null
+                                    }
+                                } else if let Some(val) = entries.borrow().get(name) {
+                                    val.clone()
+                                } else if let Some(mod_name) = module_name {
+                                    let mut available: Vec<String> =
+                                        entries.borrow().keys().cloned().collect();
+                                    available.sort();
+                                    return Err(VMError::RuntimeException(format!(
+                                        "Module '{}' has no export '{}'. Available exports: {}",
+                                        mod_name,
+                                        name,
+                                        available.join(", ")
+                                    )));
+                                } else {
+                                    RuntimeValue::Null
+                                }
+                            }
+                            RuntimeValue::Shared(arc) => match name.as_str() {
+                                "get" | "set" | "add" => RuntimeValue::Function(Rc::new(
+                                    techscript_runtime::value::BoundSharedMethod {
+                                        shared: std::sync::Arc::clone(arc),
+                                        method: name.clone(),
+                                    },
+                                )),
+                                other => {
+                                    return Err(VMError::RuntimeException(format!(
+                                        "Shared value has no method '{}'",
+                                        other
+                                    )))
+                                }
+                            },
                             RuntimeValue::ModelInstance(inst) => {
                                 if let Some(val) = inst.borrow().fields.get(name) {
                                     val.clone()

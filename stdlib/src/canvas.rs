@@ -383,16 +383,8 @@ impl Callable for CanvasFn {
                 Ok(RuntimeValue::Null)
             }
             CanvasOp::Save => {
-                if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-                    return Err(RuntimeError::new(
-                        techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
-                            "FileSystem capability is required to save canvas".to_string(),
-                        ),
-                        None,
-                        None,
-                    ));
-                }
                 let path = args[0].to_string();
+                ctx.config.check_write(std::path::Path::new(&path))?;
                 let content = buf.clone();
                 std::fs::write(&path, &content).map_err(|e| {
                     RuntimeError::new(
@@ -574,6 +566,7 @@ impl StdlibRegistry {
                 name: "std.canvas".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::FileSystem],
             },
         );

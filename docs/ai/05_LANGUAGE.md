@@ -1,9 +1,9 @@
-# 05 — LANGUAGE
+﻿# 05 â€” LANGUAGE
 
 > **Target Audience**: AI Assistants / Compiler Agents
 > **Purpose**: Complete TechScript 2.0 language surface cheat sheet
 > **Parent Link**: [ARCHITECTURE](./04_architecture.md)
-> **Child Links**: [DECISIONS](./07_decisions.md) · [REPOSITORY](./08_repository.md)
+> **Child Links**: [DECISIONS](./07_decisions.md) Â· [REPOSITORY](./08_repository.md)
 
 ---
 
@@ -117,4 +117,4 @@ attempt {
 
 ## 8. Built-in Core Functions
 
-`say(val)`, `ask(prompt)`, `len(collection)`, `type_of(val)`, `to_int(val)`, `to_float(val)`, `to_str(val)`, `to_bool(val)`, `range(start, end)`, `exit(code)`, `assert(cond)`.
+`say(val)`, `ask(prompt)`, `length(collection)`, `type_of(val)`, `to_int(val)`, `to_float(val)`, `to_str(val)`, `to_bool(val)`, `range(start, end)`, `exit(code)`, `assert(cond)`.

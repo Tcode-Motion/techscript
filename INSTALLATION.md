@@ -1,27 +1,27 @@
-# Installing TechScript 2.0.0
+﻿# Installing TechScript 2.1.0
 
 TechScript is designed to install cleanly across desktop, server, and mobile developer environments with zero external runtime dependencies.
 
 ---
 
-## 📋 System Requirements & Support Matrix
+## ðŸ“‹ System Requirements & Support Matrix
 
 | Platform | Architecture | Binary Package | Status | Verification |
 | :--- | :--- | :--- | :--- | :--- |
-| **Windows 10/11** | `x86_64` | `techscript-2.0.0-windows-x86_64.zip` | Supported | Verified Native CI |
-| **Linux (glibc 2.31+)** | `x86_64` | `techscript-2.0.0-linux-x86_64.tar.gz` | Supported | Verified Native CI |
-| **Linux (ARM64)** | `aarch64` | `techscript-2.0.0-linux-aarch64.tar.gz` | Supported | Cross-Compiled & Tested |
-| **macOS (Apple Silicon)**| `aarch64` | `techscript-2.0.0-macos-aarch64.tar.gz` | Supported | Verified Native CI |
-| **macOS (Intel)** | `x86_64` | `techscript-2.0.0-macos-x86_64.tar.gz` | Supported | Verified Native CI |
-| **Android Termux** | `aarch64` | `techscript-2.0.0-termux-aarch64.tar.gz` | Supported | Verified on Termux aarch64 |
+| **Windows 10/11** | `x86_64` | `techscript-2.1.0-windows-x86_64.zip` | Supported | Verified Native CI |
+| **Linux (glibc 2.31+)** | `x86_64` | `techscript-2.1.0-linux-x86_64.tar.gz` | Supported | Verified Native CI |
+| **Linux (ARM64)** | `aarch64` | `techscript-2.1.0-linux-aarch64.tar.gz` | Supported | Cross-Compiled & Tested |
+| **macOS (Apple Silicon)**| `aarch64` | `techscript-2.1.0-macos-aarch64.tar.gz` | Supported | Verified Native CI |
+| **macOS (Intel)** | `x86_64` | `techscript-2.1.0-macos-x86_64.tar.gz` | Supported | Verified Native CI |
+| **Android Termux** | `aarch64` | `techscript-2.1.0-termux-aarch64.tar.gz` | Supported | Verified on Termux aarch64 |
 
 ---
 
-## 🪟 Windows Installation
+## ðŸªŸ Windows Installation
 
 ### Option 1: Pre-built Archive (Recommended)
 
-1. Download [`techscript-2.0.0-windows-x86_64.zip`](https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/techscript-2.0.0-windows-x86_64.zip).
+1. Download [`techscript-2.1.0-windows-x86_64.zip`](https://github.com/Tcode-Motion/techscript/releases/download/v2.1.0/techscript-2.1.0-windows-x86_64.zip).
 2. Extract the archive into a permanent folder (e.g. `C:\Program Files\TechScript` or `%LOCALAPPDATA%\TechScript`).
 3. Add the extracted directory to your system `PATH`:
    - Open PowerShell as Administrator:
@@ -46,7 +46,7 @@ cargo build --release --workspace
 
 ---
 
-## 🐧 Linux Installation
+## ðŸ§ Linux Installation
 
 ### Option 1: Automated Shell Installer
 
@@ -59,8 +59,8 @@ curl -fsSL https://raw.githubusercontent.com/Tcode-Motion/techscript/main/script
 
 ```bash
 # For x86_64:
-curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/techscript-2.0.0-linux-x86_64.tar.gz
-tar -xzf techscript-2.0.0-linux-x86_64.tar.gz
+curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.1.0/techscript-2.1.0-linux-x86_64.tar.gz
+tar -xzf techscript-2.1.0-linux-x86_64.tar.gz
 sudo install -m 755 techscript /usr/local/bin/
 sudo install -m 755 webforge /usr/local/bin/
 sudo install -m 755 tsc /usr/local/bin/
@@ -72,15 +72,15 @@ techscript version
 
 ---
 
-## 🍎 macOS Installation
+## ðŸŽ macOS Installation
 
 ### Option 1: Manual Tarball Installation
 
 Download the archive matching your Mac's hardware:
 - **Apple Silicon (M1/M2/M3/M4):**
   ```bash
-  curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/techscript-2.0.0-macos-aarch64.tar.gz
-  tar -xzf techscript-2.0.0-macos-aarch64.tar.gz
+  curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.1.0/techscript-2.1.0-macos-aarch64.tar.gz
+  tar -xzf techscript-2.1.0-macos-aarch64.tar.gz
   sudo install -m 755 techscript /usr/local/bin/
   sudo install -m 755 webforge /usr/local/bin/
   sudo install -m 755 tsc /usr/local/bin/
@@ -89,8 +89,8 @@ Download the archive matching your Mac's hardware:
 
 - **Intel:**
   ```bash
-  curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/techscript-2.0.0-macos-x86_64.tar.gz
-  tar -xzf techscript-2.0.0-macos-x86_64.tar.gz
+  curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.1.0/techscript-2.1.0-macos-x86_64.tar.gz
+  tar -xzf techscript-2.1.0-macos-x86_64.tar.gz
   sudo install -m 755 techscript /usr/local/bin/
   sudo install -m 755 webforge /usr/local/bin/
   sudo install -m 755 tsc /usr/local/bin/
@@ -106,7 +106,7 @@ Download the archive matching your Mac's hardware:
 
 ---
 
-## 📱 Android Termux Installation
+## ðŸ“± Android Termux Installation
 
 TechScript provides first-class support for 64-bit ARM Android devices running inside Termux.
 
@@ -121,8 +121,8 @@ pkg install -y git rust clang binutils openssl
 ### Option 1: Direct Termux Package
 
 ```bash
-curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/techscript-2.0.0-termux-aarch64.tar.gz
-tar -xzf techscript-2.0.0-termux-aarch64.tar.gz -C $PREFIX/bin/
+curl -LO https://github.com/Tcode-Motion/techscript/releases/download/v2.1.0/techscript-2.1.0-termux-aarch64.tar.gz
+tar -xzf techscript-2.1.0-termux-aarch64.tar.gz -C $PREFIX/bin/
 chmod +x $PREFIX/bin/techscript $PREFIX/bin/webforge $PREFIX/bin/tsc $PREFIX/bin/tech
 
 # Verify
@@ -140,14 +140,14 @@ cp target/release/techscript target/release/webforge $PREFIX/bin/
 
 ---
 
-## 🧪 Post-Installation Smoke Test
+## ðŸ§ª Post-Installation Smoke Test
 
 1. Verify the toolchain versions:
    ```bash
    techscript version
    webforge version
    ```
-   *Expected output: `TechScript 2.0.0` and `WebForge 2.0.0`.*
+   *Expected output: `TechScript 2.1.0` and `WebForge 2.1.0`.*
 
 2. Create and run a new TechScript project:
    ```bash
@@ -164,7 +164,7 @@ cp target/release/techscript target/release/webforge $PREFIX/bin/
 
 ---
 
-## 🛠️ Uninstallation
+## ðŸ› ï¸ Uninstallation
 
 - **Windows**: Delete the extracted directory and remove it from your User `PATH` environment variable.
 - **Linux / macOS**:

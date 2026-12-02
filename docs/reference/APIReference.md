@@ -1,10 +1,10 @@
-# API Reference
+﻿# API Reference
 
 This reference documents the globally available built-in functions in TechScript 2.0.
 
 ---
 
-## 🖨️ Global Functions
+## ðŸ–¨ï¸ Global Functions
 
 ### `say(val)`
 Prints the string representation of `val` to stdout, followed by a newline:
@@ -19,11 +19,11 @@ Prints the `prompt` string to stdout and blocks execution until input is read fr
 name = ask "Enter your name: "
 ```
 
-### `len(collection)`
+### `length(collection)`
 Returns the size of a list, map, or string as an integer:
 ```txs
-size = len([1, 2, 3]) # 3
-char_count = len("Tech") # 4
+size = length([1, 2, 3]) # 3
+char_count = length("Tech") # 4
 ```
 
 ### `typeof(val)`

@@ -1,10 +1,10 @@
-# Lists (Arrays) in TechScript
+﻿# Lists (Arrays) in TechScript
 
 Lists in TechScript are dynamic, ordered arrays of values.
 
 ---
 
-## 🏗️ Initialization
+## ðŸ—ï¸ Initialization
 Create lists using square brackets:
 
 ```txs
@@ -15,7 +15,7 @@ empty = []
 
 ---
 
-## 🧬 Elements Access & Modifications
+## ðŸ§¬ Elements Access & Modifications
 
 ### Indexing
 Access elements using zero-based index:
@@ -43,7 +43,7 @@ numbers.pop() # returns 3
 
 ---
 
-## 🔁 Iteration
+## ðŸ” Iteration
 Iterate over list elements using a `for` loop:
 
 ```txs
@@ -54,8 +54,8 @@ end
 
 ---
 
-## 📏 Length
+## ðŸ“ Length
 Get list size:
 ```txs
-size = len([10, 20, 30]) # 3
+size = length([10, 20, 30]) # 3
 ```

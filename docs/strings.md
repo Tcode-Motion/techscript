@@ -1,10 +1,10 @@
-# Strings in TechScript
+﻿# Strings in TechScript
 
 Strings in TechScript are UTF-8 encoded, dynamic sequences of characters.
 
 ---
 
-## 📝 Literals
+## ðŸ“ Literals
 String literals are enclosed in double quotes:
 
 ```txs
@@ -13,7 +13,7 @@ greeting = "Hello, World!"
 
 ---
 
-## ⚡ String Interpolation
+## âš¡ String Interpolation
 To insert variables or expressions directly into strings, prepend a `$` character to create an interpolated string:
 
 ```txs
@@ -30,7 +30,7 @@ say $"1 + 1 is {1 + 1}"
 
 ---
 
-## 🧬 String Operations
+## ðŸ§¬ String Operations
 
 ### Concatenation
 Use the `+` operator to join strings:
@@ -41,7 +41,7 @@ full_name = "Tech" + "Script"
 ### Length
 Retrieve character count:
 ```txs
-say len("TechScript") # 10
+say length("TechScript") # 10
 ```
 
 ### Containment

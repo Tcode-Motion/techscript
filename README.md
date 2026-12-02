@@ -77,7 +77,7 @@ Modern development is fragmented, bloated, and brittle:
 | **WebForge** | Reactive websites + SQLite + WebGL 3D in one `.tech` file to zero-dep static bundle |
 | **AppForge** | Cross-platform Android/desktop in pure `.txs` with liquid-glass hardware-accelerated UI |
 | **Locked AI Skill** | `SKILL.md` gives agents an immutable grammar spec — eliminates hallucinated syntax |
-| **Dual Execution** | Ultra-fast register-based VM for dev + LLVM backend for native machine code |
+| **Execution Engine** | Stack-based bytecode VM + tree-walking interpreter (LLVM backend disabled in VM-only release) |
 
 ---
 
@@ -91,7 +91,7 @@ Modern development is fragmented, bloated, and brittle:
 | Mobile Engine Built-in | **AppForge** | External (Kivy) | External (RN) | Not suited |
 | Locked AI Skill | **SKILL.md** | None | None | None |
 | Syntax Invariants | **`is` / `becomes`** | Mutable by default | let/const/var | := vs = |
-| Verified Test Suite | **100/100** | Varies | Varies | Varies |
+| Verified Examples | **66/66** | Varies | Varies | Varies |
 
 ---
 
@@ -398,12 +398,12 @@ flowchart LR
 
 | Platform | Tier | Artifact | Status |
 | :--- | :---: | :--- | :---: |
-| Windows x86_64 | **Tier 1** | `TechScript_Setup.exe`, `tsc.exe` | 100/100 tests |
+| Windows x86_64 | **Tier 1** | `TechScript_Setup.exe`, `tsc.exe` | 66/66 examples verified |
 | Android APK | **Tier 1** | `TechScript-AppForge-v2.0.0-release.apk` | Real device verified |
 | WebForge Static | **Tier 1** | `dist/` (HTML + CSS + JS + SQLite + 3D) | Live at [techscript.is-a.dev](https://techscript.is-a.dev/techscript/) |
 | Linux x86_64 / aarch64 | **Tier 1** | `.tar.gz` pre-compiled | CI/CD cross-compiled |
 | macOS (Apple Silicon + Intel) | **Tier 1** | `.tar.gz` pre-compiled | Native macOS CI runner |
-| Android Termux | **Tier 1** | `techscript-2.0.0-termux-aarch64.tar.gz` | `aarch64-linux-android` |
+| Android Termux | **Tier 1** | `techscript-2.1.0-termux-aarch64.tar.gz` | `aarch64-linux-android` |
 | Docker | **Tier 1** | `ghcr.io/tcode-motion/techscript` | Multi-stage slim GHCR |
 
 ---
@@ -481,7 +481,7 @@ flowchart LR
 
 - [Getting Started Tutorial](docs/getting-started/getting-started.md) &middot; [Installation Guide](docs/getting-started/installation.md)
 - [Best Practices](docs/guides/BestPractices.md) &middot; [Examples Guide](docs/guides/ExamplesGuide.md)
-- [100 Verified Examples](examples/) — **100/100 automated test pass rate**
+- [66 Verified Examples](examples/) — **66/66 automated example pass rate**
 
 </details>
 

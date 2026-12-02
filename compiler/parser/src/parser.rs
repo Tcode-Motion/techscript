@@ -57,7 +57,6 @@ impl<'a> Parser<'a> {
         s.insert("scene3d".to_string());
         s.insert("model3d".to_string());
         s.insert("model3D".to_string());
-        s.insert("show".to_string());
         s.insert("make".to_string());
         s.insert("model".to_string());
         s.insert("part".to_string());

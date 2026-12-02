@@ -367,8 +367,29 @@ impl CompilationPipeline {
                     anyhow::anyhow!("Cannot execute compiled unit: Compilation failed.")
                 })?;
                 // Run using VM
-                techscript_vm::run(bytecode.clone())
-                    .map_err(|e| anyhow::anyhow!("VM Runtime Error: {:?}", e))
+                techscript_vm::run_with_span(bytecode.clone()).map_err(|(e, span)| {
+                    let code = match &e {
+                        techscript_vm::VMError::DivisionByZero => {
+                            techscript_errors::ErrorCode::E1010
+                        }
+                        techscript_vm::VMError::TypeError(_) => techscript_errors::ErrorCode::E1011,
+                        techscript_vm::VMError::StackOverflow(_) => {
+                            techscript_errors::ErrorCode::E1020
+                        }
+                        _ => techscript_errors::ErrorCode::E1011,
+                    };
+                    let diag = techscript_errors::Diagnostic::new(
+                        techscript_errors::DiagnosticLevel::Error,
+                        code,
+                        e.to_string(),
+                        span.unwrap_or_else(techscript_common::Span::dummy),
+                    );
+                    let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                    let renderer =
+                        crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
+                    renderer.emit(&rich);
+                    anyhow::anyhow!("VM Runtime Error: {}", e)
+                })
             }
             ExecutionBackend::Interpreter => {
                 // Bridge to tree-walking interpreter
@@ -380,8 +401,34 @@ impl CompilationPipeline {
                     .map_err(|_| anyhow::anyhow!("Interpreter parsing error"))?;
                 let checked = techscript_semantic::analyze(program, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter semantic analysis error"))?;
-                let res = techscript_interpreter::interpret(checked)
-                    .map_err(|e| anyhow::anyhow!("Interpreter Runtime Error: {:?}", e))?;
+                let res = techscript_interpreter::interpret(checked).map_err(|e| {
+                    let code = match e.kind {
+                        techscript_runtime::error::RuntimeErrorKind::DivisionByZero => {
+                            techscript_errors::ErrorCode::E1010
+                        }
+                        techscript_runtime::error::RuntimeErrorKind::TypeMismatch { .. } => {
+                            techscript_errors::ErrorCode::E1011
+                        }
+                        techscript_runtime::error::RuntimeErrorKind::StackOverflow => {
+                            techscript_errors::ErrorCode::E1020
+                        }
+                        techscript_runtime::error::RuntimeErrorKind::IndexOutOfBounds => {
+                            techscript_errors::ErrorCode::E1050
+                        }
+                        _ => techscript_errors::ErrorCode::E1011,
+                    };
+                    let diag = techscript_errors::Diagnostic::new(
+                        techscript_errors::DiagnosticLevel::Error,
+                        code,
+                        e.message.clone(),
+                        e.span.unwrap_or_else(techscript_common::Span::dummy),
+                    );
+                    let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                    let renderer =
+                        crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
+                    renderer.emit(&rich);
+                    anyhow::anyhow!("Interpreter Runtime Error: {}", e.message)
+                })?;
                 Ok(res)
             }
             ExecutionBackend::Native => {

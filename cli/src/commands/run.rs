@@ -94,7 +94,6 @@ pub fn execute(
                 "make a website",
                 "page",
                 "database",
-                "show",
                 "when",
             ];
             let mut use_interpreter = false;

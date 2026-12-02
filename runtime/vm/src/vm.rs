@@ -22,6 +22,7 @@ pub struct VM {
     pub debugger: VMDebugger,
     pub running: bool,
     pub ctx: techscript_runtime::RuntimeContext,
+    pub last_error_span: Option<techscript_common::Span>,
 }
 
 impl VM {
@@ -40,6 +41,7 @@ impl VM {
             ctx: techscript_runtime::RuntimeContext::new(
                 techscript_runtime::context::RuntimeConfig::default(),
             ),
+            last_error_span: None,
         };
         vm.initialize_std();
         vm
@@ -71,10 +73,12 @@ impl VM {
                 },
             );
         }
-        // Register individual function exports globally, skipping names that shadow module maps
+        // Register individual function exports globally, skipping names that shadow module maps or user functions
         for module in stdlib.modules.values() {
             for (func_name, func) in &module.exports {
-                if module_names.contains(func_name) {
+                if module_names.contains(func_name)
+                    || self.module.functions.iter().any(|f| f.name == *func_name)
+                {
                     continue;
                 }
                 self.globals

@@ -32,3 +32,14 @@ pub fn run(
     let mut vm = VM::new(module);
     vm.run()
 }
+
+/// Executes compiled bytecode module and returns any error paired with its source span.
+pub fn run_with_span(
+    module: techscript_bytecode::BytecodeModule,
+) -> Result<techscript_runtime::RuntimeValue, (VMError, Option<techscript_common::Span>)> {
+    let mut vm = VM::new(module);
+    match vm.run() {
+        Ok(val) => Ok(val),
+        Err(err) => Err((err, vm.last_error_span)),
+    }
+}

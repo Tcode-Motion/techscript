@@ -19,7 +19,10 @@ impl ValueStack {
     /// Pushes a value to the stack, checking for overflow.
     pub fn push(&mut self, val: RuntimeValue) -> Result<(), VMError> {
         if self.data.len() >= self.max_size {
-            return Err(VMError::StackOverflow);
+            return Err(VMError::StackOverflow(format!(
+                "exceeded maximum limit of {} elements",
+                self.max_size
+            )));
         }
         self.data.push(val);
         Ok(())
@@ -46,7 +49,10 @@ impl ValueStack {
             // Fill intermediates with Null if needed
             while self.data.len() <= idx {
                 if self.data.len() >= self.max_size {
-                    return Err(VMError::StackOverflow);
+                    return Err(VMError::StackOverflow(format!(
+                        "exceeded maximum limit of {} elements",
+                        self.max_size
+                    )));
                 }
                 self.data.push(RuntimeValue::Null);
             }

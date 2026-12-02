@@ -32,6 +32,8 @@ pub struct LoweringContext {
     symbol_map: HashMap<String, SymbolBinding>,
     break_stack: Vec<BlockId>,
     continue_stack: Vec<BlockId>,
+    try_depth: usize,
+    loop_try_depths: Vec<usize>,
     diagnostics: Vec<Diagnostic>,
     in_function: bool,
     func_params: HashMap<String, Vec<techscript_ast::Parameter>>,
@@ -53,6 +55,8 @@ impl LoweringContext {
             symbol_map: HashMap::new(),
             break_stack: Vec::new(),
             continue_stack: Vec::new(),
+            try_depth: 0,
+            loop_try_depths: Vec::new(),
             diagnostics: Vec::new(),
             in_function: false,
             func_params: HashMap::new(),
@@ -180,12 +184,20 @@ impl LoweringContext {
             Statement::Repeat(repeat_stmt) => self.lower_repeat(repeat_stmt),
             Statement::Break(break_stmt) => {
                 if let Some(target) = self.break_stack.last().cloned() {
+                    let loop_depth = self.loop_try_depths.last().copied().unwrap_or(0);
+                    for _ in 0..self.try_depth.saturating_sub(loop_depth) {
+                        self.builder.emit_effect(Op::EndTry, break_stmt.span);
+                    }
                     self.builder
                         .emit_terminator(TerminatorKind::Jump(target), break_stmt.span);
                 }
             }
             Statement::Continue(continue_stmt) => {
                 if let Some(target) = self.continue_stack.last().cloned() {
+                    let loop_depth = self.loop_try_depths.last().copied().unwrap_or(0);
+                    for _ in 0..self.try_depth.saturating_sub(loop_depth) {
+                        self.builder.emit_effect(Op::EndTry, continue_stmt.span);
+                    }
                     self.builder
                         .emit_terminator(TerminatorKind::Jump(target), continue_stmt.span);
                 }
@@ -1371,6 +1383,7 @@ impl LoweringContext {
         // Body path
         self.break_stack.push(exit_block);
         self.continue_stack.push(cond_block);
+        self.loop_try_depths.push(self.try_depth);
 
         self.builder
             .enter_block(body_block, "while_body".to_string());
@@ -1380,6 +1393,7 @@ impl LoweringContext {
 
         self.break_stack.pop();
         self.continue_stack.pop();
+        self.loop_try_depths.pop();
 
         // Exit path
         self.builder
@@ -1462,6 +1476,7 @@ impl LoweringContext {
         // Body path: load list[idx] into loop variable
         self.break_stack.push(exit_block);
         self.continue_stack.push(inc_block);
+        self.loop_try_depths.push(self.try_depth);
 
         self.builder.enter_block(body_block, "for_body".to_string());
         let iter_load_body = self.builder.emit_instruction(
@@ -1532,6 +1547,7 @@ impl LoweringContext {
 
         self.break_stack.pop();
         self.continue_stack.pop();
+        self.loop_try_depths.pop();
 
         // Exit path
         self.builder.enter_block(exit_block, "for_exit".to_string());
@@ -1598,6 +1614,7 @@ impl LoweringContext {
             // Body
             self.break_stack.push(exit_block);
             self.continue_stack.push(dec_block);
+            self.loop_try_depths.push(self.try_depth);
 
             self.builder
                 .enter_block(body_block, "repeat_body".to_string());
@@ -1639,6 +1656,7 @@ impl LoweringContext {
 
             self.break_stack.pop();
             self.continue_stack.pop();
+            self.loop_try_depths.pop();
 
             self.builder
                 .enter_block(exit_block, "repeat_exit".to_string());
@@ -1666,6 +1684,7 @@ impl LoweringContext {
             // Body
             self.break_stack.push(exit_block);
             self.continue_stack.push(cond_block);
+            self.loop_try_depths.push(self.try_depth);
 
             self.builder
                 .enter_block(body_block, "repeat_body".to_string());
@@ -1675,6 +1694,7 @@ impl LoweringContext {
 
             self.break_stack.pop();
             self.continue_stack.pop();
+            self.loop_try_depths.pop();
 
             self.builder
                 .enter_block(exit_block, "repeat_exit".to_string());
@@ -1707,7 +1727,9 @@ impl LoweringContext {
 
         // Try Body
         self.builder.enter_block(try_block, "try_body".to_string());
+        self.try_depth += 1;
         self.lower_block(&try_stmt.body);
+        self.try_depth -= 1;
         if !self.builder.has_terminator() {
             self.builder
                 .emit_terminator(TerminatorKind::Jump(try_next), try_stmt.span);

@@ -210,11 +210,15 @@ impl<'a> Parser<'a> {
             )))
         } else if self.check(TokenKind::Identifier)
             && self.peek().lexeme == "show"
-            && self.peek_ahead(1).lexeme == "message"
+            && !self.dsl_keywords.contains(&self.peek_ahead(1).lexeme)
+            && self.peek_ahead(1).lexeme != "3D"
+            && !(self.peek_ahead(1).lexeme == "3" && self.peek_ahead(2).lexeme == "D")
         {
             let start_pos = self.peek().span.start;
             self.advance(); // show
-            self.advance(); // message
+            if self.check(TokenKind::Identifier) && self.peek().lexeme == "message" {
+                self.advance(); // optional 'message'
+            }
             let val = self.parse_expression(techscript_syntax::Precedence::None, reporter)?;
             self.consume_terminator(reporter)?;
             let span = Span::new(start_pos, self.previous().span.end);

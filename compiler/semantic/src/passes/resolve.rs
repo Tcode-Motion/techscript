@@ -864,6 +864,11 @@ fn levenshtein_distance(s1: &str, s2: &str) -> usize {
 }
 
 fn find_suggestion(name: &str, context: &SemanticContext) -> Option<String> {
+    match name {
+        "len" => return Some("length".to_string()),
+        "print" | "println" => return Some("say".to_string()),
+        _ => {}
+    }
     let mut best_dist = 3;
     let mut suggestion = None;
 

@@ -8,43 +8,87 @@ use techscript_bytecode::{Opcode, Operand};
 use techscript_runtime::{collections, RuntimeValue};
 
 impl VM {
-    /// Inner instruction fetch-decode-execute loop.
+    /// Inner instruction fetch-decode-execute loop with unified exception unwinding.
     pub(crate) fn execute_loop(&mut self) -> Result<RuntimeValue, VMError> {
         while self.running {
-            let frame = self.frames.last_mut().ok_or(VMError::StackUnderflow)?;
-            let func = &self.module.functions[frame.function_idx as usize];
+            let (func_idx, ip_before) = {
+                let frame = self.frames.last().ok_or(VMError::StackUnderflow)?;
+                (frame.function_idx as usize, frame.ip)
+            };
 
-            if frame.ip >= func.chunk.instructions.len() {
-                // Implicit return from function
-                if self.frames.pop().is_none() {
-                    self.running = false;
-                    return Ok(RuntimeValue::Null);
+            match self.step_instruction() {
+                Ok(Some(val)) => return Ok(val),
+                Ok(None) => {}
+                Err(err) => {
+                    if let Some(func) = self.module.functions.get(func_idx) {
+                        self.last_error_span = func.source_map.resolve(ip_before as u32);
+                    }
+                    if matches!(err, VMError::StackOverflow(_)) {
+                        self.running = false;
+                        return Err(err);
+                    }
+                    let msg = err.to_string();
+                    let mut handler_found = false;
+                    while let Some(frame) = self.frames.last_mut() {
+                        if let Some(handler) = frame.handlers.pop() {
+                            self.stack.truncate(handler.stack_depth);
+                            self.stack.push(RuntimeValue::Str(msg.clone()))?;
+                            frame.ip = handler.catch_ip;
+                            handler_found = true;
+                            break;
+                        }
+                        self.frames.pop();
+                    }
+                    if !handler_found {
+                        self.running = false;
+                        return Err(err);
+                    }
                 }
-                continue;
             }
+        }
 
-            let inst = &func.chunk.instructions[frame.ip];
-            let inst_op = inst.op;
-            let ip = frame.ip;
-            frame.ip += 1;
+        Ok(RuntimeValue::Null)
+    }
 
-            let inst_operands = inst.operands.as_slice();
+    fn step_instruction(&mut self) -> Result<Option<RuntimeValue>, VMError> {
+        let frame = self.frames.last_mut().ok_or(VMError::StackUnderflow)?;
+        let func = &self.module.functions[frame.function_idx as usize];
 
-            // Diagnostics and tracing
-            self.profiler.record_instruction();
-            self.profiler.record_stack_height(self.stack.len());
-
-            if self.debugger.is_enabled() {
-                self.debugger.trace_instruction(
-                    func,
-                    ip,
-                    inst_op,
-                    inst_operands,
-                    self.stack.data_slice(),
-                );
+        if frame.ip >= func.chunk.instructions.len() {
+            // Implicit return from function
+            if self.frames.pop().is_none() {
+                self.running = false;
+                return Ok(Some(RuntimeValue::Null));
             }
+            if self.frames.is_empty() {
+                self.running = false;
+                return Ok(Some(RuntimeValue::Null));
+            }
+            return Ok(None);
+        }
 
-            match inst_op {
+        let inst = &func.chunk.instructions[frame.ip];
+        let inst_op = inst.op;
+        let ip = frame.ip;
+        frame.ip += 1;
+
+        let inst_operands = inst.operands.as_slice();
+
+        // Diagnostics and tracing
+        self.profiler.record_instruction();
+        self.profiler.record_stack_height(self.stack.len());
+
+        if self.debugger.is_enabled() {
+            self.debugger.trace_instruction(
+                func,
+                ip,
+                inst_op,
+                inst_operands,
+                self.stack.data_slice(),
+            );
+        }
+
+        match inst_op {
                 Opcode::NoOp => {}
 
                 Opcode::LoadConst => {
@@ -104,11 +148,11 @@ impl VM {
                                 self.module.globals[idx as usize].0.clone()
                             }
                         };
-                        let val = if self.module.functions.iter().any(|f| f.name == name) {
-                            RuntimeValue::Str(name)
-                        } else if let Some(val) = self.globals.get(&name) {
+                        let val = if let Some(val) = self.globals.get(&name) {
                             val.clone()
-                        } else if self.native_bridge.has_function(&name) {
+                        } else if self.module.functions.iter().any(|f| f.name == name)
+                            || self.native_bridge.has_function(&name)
+                        {
                             RuntimeValue::Str(name)
                         } else {
                             RuntimeValue::Null
@@ -386,7 +430,7 @@ impl VM {
                                     if s == "pending" {
                                         techscript_stdlib::async_runtime::tick();
                                         std::thread::yield_now();
-                                        continue;
+                                        return Ok(None);
                                     } else if s == "resolved" {
                                         let resolved_val = entries
                                             .borrow()
@@ -598,7 +642,9 @@ impl VM {
                                     self.module.functions.iter().position(|f| f.name == name)
                                 {
                                     if self.frames.len() >= 512 {
-                                        return Err(VMError::CallStackOverflow);
+                                        return Err(VMError::StackOverflow(
+                                            "call stack exceeded limit of 512 frames".to_string(),
+                                        ));
                                     }
 
                                     let local_count =
@@ -633,7 +679,9 @@ impl VM {
                                     .ok_or(VMError::InvalidFunction(0))?;
 
                                 if self.frames.len() >= 512 {
-                                    return Err(VMError::CallStackOverflow);
+                                    return Err(VMError::StackOverflow(
+                                        "call stack exceeded limit of 512 frames".to_string(),
+                                    ));
                                 }
 
                                 let local_count =
@@ -681,7 +729,7 @@ impl VM {
                                             is_const: false,
                                         };
                                         self.stack.push(future)?;
-                                        continue;
+                                        return Ok(None);
                                     }
                                 }
                                 if func.name() == "spawn" {
@@ -710,32 +758,12 @@ impl VM {
                                         let handle_id =
                                             self.ctx.resources.borrow_mut().insert(handle);
                                         self.stack.push(RuntimeValue::Int(handle_id as i64))?;
-                                        continue;
+                                        return Ok(None);
                                     }
                                 }
-                                let ret = match func.call(&mut self.ctx, args) {
-                                    Ok(val) => val,
-                                    Err(err) => {
-                                        let msg = err.to_string();
-                                        let mut handler_found = false;
-                                        while let Some(frame) = self.frames.last_mut() {
-                                            if let Some(handler) = frame.handlers.pop() {
-                                                self.stack.truncate(handler.stack_depth);
-                                                self.stack.push(RuntimeValue::Str(msg.clone()))?;
-                                                frame.ip = handler.catch_ip;
-                                                handler_found = true;
-                                                break;
-                                            }
-                                            self.frames.pop();
-                                        }
-                                        if handler_found {
-                                            continue;
-                                        } else {
-                                            self.running = false;
-                                            return Err(VMError::RuntimeException(msg));
-                                        }
-                                    }
-                                };
+                                let ret = func
+                                    .call(&mut self.ctx, args)
+                                    .map_err(|err| VMError::RuntimeException(err.to_string()))?;
                                 self.stack.push(ret)?;
                             }
                             other => {
@@ -775,7 +803,7 @@ impl VM {
                         self.stack.truncate(frame.base_pointer);
                         if self.frames.is_empty() {
                             self.running = false;
-                            return Ok(ret);
+                            return Ok(Some(ret));
                         }
                         self.stack.push(ret)?;
                     } else {
@@ -1122,9 +1150,8 @@ impl VM {
                 }
 
                 _ => return Err(VMError::InvalidOpcode),
-            }
         }
 
-        Ok(RuntimeValue::Null)
+        Ok(None)
     }
 }

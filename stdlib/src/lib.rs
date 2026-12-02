@@ -413,9 +413,6 @@ impl StdlibRegistry {
             if let Some(value) = random.exports.get("int").cloned() {
                 random.exports.insert("randint".to_string(), value);
             }
-            if let Some(value) = random.exports.get("float").cloned() {
-                random.exports.insert("random".to_string(), value);
-            }
         }
         if let Some(system) = self.modules.get_mut("std.system") {
             if let Some(value) = system.exports.get("os").cloned() {

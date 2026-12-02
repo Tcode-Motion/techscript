@@ -127,7 +127,7 @@ impl Callable for AskNative {
 /// Computes the length of a List, Str, Map (number of keys), or Tuple.
 pub fn runtime_value_length(val: &RuntimeValue) -> Result<RuntimeValue, RuntimeError> {
     let len = match val {
-        RuntimeValue::Str(s) => s.len() as i64,
+        RuntimeValue::Str(s) => s.chars().count() as i64,
         RuntimeValue::List { items, .. } => items.borrow().len() as i64,
         RuntimeValue::Map { entries, .. } => entries.borrow().len() as i64,
         RuntimeValue::Tuple(t) => t.len() as i64,
@@ -231,7 +231,8 @@ impl Callable for RangeNative {
         }
         let start = args[0].try_into_int()?;
         let end = args[1].try_into_int()?;
-        let list = (start..end).map(RuntimeValue::Int).collect::<Vec<_>>();
+        let final_end = end.saturating_add(1);
+        let list = (start..final_end).map(RuntimeValue::Int).collect::<Vec<_>>();
         Ok(RuntimeValue::List {
             items: std::rc::Rc::new(std::cell::RefCell::new(list)),
             is_const: false,

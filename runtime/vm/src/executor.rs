@@ -465,43 +465,20 @@ impl VM {
                 Opcode::Equal => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a == b,
-                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a == b,
-                        (RuntimeValue::Str(a), RuntimeValue::Str(b)) => a == b,
-                        (RuntimeValue::Bool(a), RuntimeValue::Bool(b)) => a == b,
-                        (RuntimeValue::Null, RuntimeValue::Null) => true,
-                        _ => false,
-                    };
-                    self.stack.push(RuntimeValue::Bool(res))?;
+                    self.stack.push(RuntimeValue::Bool(left == right))?;
                 }
 
                 Opcode::StrictEqual => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a == b,
-                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a == b,
-                        (RuntimeValue::Str(a), RuntimeValue::Str(b)) => a == b,
-                        (RuntimeValue::Bool(a), RuntimeValue::Bool(b)) => a == b,
-                        (RuntimeValue::Null, RuntimeValue::Null) => true,
-                        _ => false,
-                    };
+                    let res = left.runtime_type() == right.runtime_type() && left == right;
                     self.stack.push(RuntimeValue::Bool(res))?;
                 }
 
                 Opcode::NotEqual => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a != b,
-                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a != b,
-                        (RuntimeValue::Str(a), RuntimeValue::Str(b)) => a != b,
-                        (RuntimeValue::Bool(a), RuntimeValue::Bool(b)) => a != b,
-                        (RuntimeValue::Null, RuntimeValue::Null) => false,
-                        _ => true,
-                    };
-                    self.stack.push(RuntimeValue::Bool(res))?;
+                    self.stack.push(RuntimeValue::Bool(left != right))?;
                 }
 
                 Opcode::Or => {
@@ -641,9 +618,9 @@ impl VM {
                                 if let Some(target_idx) =
                                     self.module.functions.iter().position(|f| f.name == name)
                                 {
-                                    if self.frames.len() >= 512 {
+                                    if self.frames.len() >= 1000 {
                                         return Err(VMError::StackOverflow(
-                                            "call stack exceeded limit of 512 frames".to_string(),
+                                            "call stack exceeded limit of 1000 frames".to_string(),
                                         ));
                                     }
 
@@ -678,9 +655,9 @@ impl VM {
                                     .position(|f| f.name == func_name)
                                     .ok_or(VMError::InvalidFunction(0))?;
 
-                                if self.frames.len() >= 512 {
+                                if self.frames.len() >= 1000 {
                                     return Err(VMError::StackOverflow(
-                                        "call stack exceeded limit of 512 frames".to_string(),
+                                        "call stack exceeded limit of 1000 frames".to_string(),
                                     ));
                                 }
 
@@ -910,6 +887,11 @@ impl VM {
                     match index {
                         RuntimeValue::Int(idx) => {
                             let res = collections::list_get(&base, idx)
+                                .map_err(|e| VMError::RuntimeException(e.to_string()))?;
+                            self.stack.push(res)?;
+                        }
+                        RuntimeValue::List { items, .. } => {
+                            let res = collections::slice_get(&base, &items.borrow())
                                 .map_err(|e| VMError::RuntimeException(e.to_string()))?;
                             self.stack.push(res)?;
                         }

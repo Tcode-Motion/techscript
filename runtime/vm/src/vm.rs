@@ -30,8 +30,8 @@ impl VM {
     pub fn new(module: BytecodeModule) -> Self {
         let mut vm = Self {
             module,
-            stack: ValueStack::new(1024),
-            frames: Vec::with_capacity(512),
+            stack: ValueStack::new(65536),
+            frames: Vec::with_capacity(1024),
             globals: HashMap::new(),
             heap: VMHeap::new(),
             native_bridge: NativeBridge::new(),
@@ -44,6 +44,78 @@ impl VM {
             last_error_span: None,
         };
         vm.initialize_std();
+        let module_for_trampoline = vm.module.clone();
+        vm.ctx.callable_invoker = Some(Rc::new(move |ctx, callee, args| {
+            let (func_name, upvalues) = match callee {
+                RuntimeValue::Str(name) => (name.clone(), Vec::new()),
+                RuntimeValue::Closure {
+                    func_name,
+                    upvalues,
+                } => (func_name.clone(), upvalues.clone()),
+                other => {
+                    return Err(techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::TypeMismatch {
+                            expected: "Function or Closure".to_string(),
+                            found: other.runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    ))
+                }
+            };
+            let target_idx = module_for_trampoline
+                .functions
+                .iter()
+                .position(|f| f.name == func_name)
+                .ok_or_else(|| {
+                    techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::UndefinedVariable(
+                            func_name.clone(),
+                        ),
+                        None,
+                        None,
+                    )
+                })?;
+            let mut sub_vm = VM::new(module_for_trampoline.clone());
+            sub_vm.ctx.config = ctx.config.clone();
+            sub_vm.ctx.script_args = ctx.script_args.clone();
+            let local_count = sub_vm.module.functions[target_idx].local_count as usize;
+            for arg in args {
+                sub_vm.stack.push(arg).map_err(|e| {
+                    techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
+                            e.to_string(),
+                        ),
+                        None,
+                        None,
+                    )
+                })?;
+            }
+            while sub_vm.stack.len() < local_count {
+                sub_vm.stack.push(RuntimeValue::Null).map_err(|e| {
+                    techscript_runtime::error::RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
+                            e.to_string(),
+                        ),
+                        None,
+                        None,
+                    )
+                })?;
+            }
+            sub_vm.frames.push(CallFrame::with_upvalues(
+                target_idx as u32,
+                0,
+                upvalues,
+            ));
+            sub_vm.running = true;
+            sub_vm.execute_loop().map_err(|e| {
+                techscript_runtime::error::RuntimeError::new(
+                    techscript_runtime::error::RuntimeErrorKind::InvalidOperation(e.to_string()),
+                    None,
+                    None,
+                )
+            })
+        }));
         vm
     }
 
@@ -64,6 +136,22 @@ impl VM {
             let mut entries = indexmap::IndexMap::new();
             for (func_name, func) in &module.exports {
                 entries.insert(func_name.clone(), RuntimeValue::Function(Rc::clone(func)));
+            }
+            if short_name == "env" {
+                let args_list: Vec<RuntimeValue> = self
+                    .ctx
+                    .script_args
+                    .iter()
+                    .cloned()
+                    .map(RuntimeValue::Str)
+                    .collect();
+                entries.insert(
+                    "args".to_string(),
+                    RuntimeValue::List {
+                        items: std::rc::Rc::new(std::cell::RefCell::new(args_list)),
+                        is_const: false,
+                    },
+                );
             }
             self.globals.insert(
                 short_name,

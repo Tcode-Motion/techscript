@@ -150,36 +150,118 @@ impl StdlibRegistry {
                     let port = args[0].try_into_int()?;
                     let callback = args[1].clone();
 
-                    if let RuntimeValue::Function(func) = callback {
-                        let listener = std::net::TcpListener::bind(format!("127.0.0.1:{}", port)).map_err(|e| {
-                            RuntimeError::new(RuntimeErrorKind::InvalidOperation(format!("HTTP listen bind error: {}", e)), None, None)
+                    let listener = std::net::TcpListener::bind(format!("127.0.0.1:{}", port))
+                        .map_err(|e| {
+                            RuntimeError::new(
+                                RuntimeErrorKind::InvalidOperation(format!(
+                                    "HTTP listen bind error: {}",
+                                    e
+                                )),
+                                None,
+                                None,
+                            )
                         })?;
 
-                        listener.set_nonblocking(true).ok();
+                    for stream_res in listener.incoming() {
+                        let mut stream = match stream_res {
+                            Ok(s) => s,
+                            Err(_) => continue,
+                        };
+                        use std::io::{Read, Write};
+                        let mut buf = [0u8; 8192];
+                        let n = match stream.read(&mut buf) {
+                            Ok(n) if n > 0 => n,
+                            _ => continue,
+                        };
+                        let request_text = String::from_utf8_lossy(&buf[..n]).to_string();
+                        let mut lines = request_text.lines();
+                        let request_line = lines.next().unwrap_or("");
+                        let mut parts = request_line.split_whitespace();
+                        let method = parts.next().unwrap_or("GET").to_string();
+                        let path = parts.next().unwrap_or("/").to_string();
 
-                        if let Ok((mut stream, _)) = listener.accept() {
-                            use std::io::{Read, Write};
-                            let mut buf = [0; 1024];
-                            if let Ok(n) = stream.read(&mut buf) {
-                                let request_text = String::from_utf8_lossy(&buf[..n]);
-                                let mut req_map = IndexMap::new();
-                                req_map.insert("raw".to_string(), RuntimeValue::Str(request_text.to_string()));
-                                let req_val = RuntimeValue::Map {
-                                    entries: Rc::new(RefCell::new(req_map)),
-                                    is_const: false,
-                                };
-
-                                if let Ok(res) = func.call(ctx, vec![req_val]) {
-                                    let body = res.try_into_string().unwrap_or_else(|_| "Hello".to_string());
-                                    let response_str = format!(
-                                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/plain\r\n\r\n{}",
-                                        body.len(),
-                                        body
-                                    );
-                                    stream.write_all(response_str.as_bytes()).ok();
-                                }
+                        let mut headers_map = IndexMap::new();
+                        for line in lines.by_ref() {
+                            if line.trim().is_empty() {
+                                break;
+                            }
+                            if let Some((k, v)) = line.split_once(':') {
+                                headers_map.insert(
+                                    k.trim().to_ascii_lowercase(),
+                                    RuntimeValue::Str(v.trim().to_string()),
+                                );
                             }
                         }
+                        let body = request_text
+                            .split_once("\r\n\r\n")
+                            .or_else(|| request_text.split_once("\n\n"))
+                            .map(|(_, b)| b.to_string())
+                            .unwrap_or_default();
+
+                        let mut req_map = IndexMap::new();
+                        req_map.insert("method".to_string(), RuntimeValue::Str(method));
+                        req_map.insert("path".to_string(), RuntimeValue::Str(path));
+                        req_map.insert(
+                            "headers".to_string(),
+                            RuntimeValue::Map {
+                                entries: Rc::new(RefCell::new(headers_map)),
+                                is_const: false,
+                            },
+                        );
+                        req_map.insert("body".to_string(), RuntimeValue::Str(body));
+                        req_map.insert("raw".to_string(), RuntimeValue::Str(request_text));
+                        let req_val = RuntimeValue::Map {
+                            entries: Rc::new(RefCell::new(req_map)),
+                            is_const: false,
+                        };
+
+                        let (status, content_type, resp_body) =
+                            match ctx.call_value(&callback, vec![req_val]) {
+                                Ok(RuntimeValue::Map { entries, .. }) => {
+                                    let map = entries.borrow();
+                                    let st = map
+                                        .get("status")
+                                        .and_then(|v| v.try_into_int().ok())
+                                        .unwrap_or(200);
+                                    let ct = map
+                                        .get("content_type")
+                                        .and_then(|v| v.try_into_string().ok())
+                                        .unwrap_or_else(|| "text/plain".to_string());
+                                    let bd = map
+                                        .get("body")
+                                        .and_then(|v| v.try_into_string().ok())
+                                        .unwrap_or_default();
+                                    (st, ct, bd)
+                                }
+                                Ok(other) => (
+                                    200,
+                                    "text/plain".to_string(),
+                                    other.try_into_string().unwrap_or_else(|_| other.to_string()),
+                                ),
+                                Err(e) => (
+                                    500,
+                                    "text/plain".to_string(),
+                                    format!("Internal Server Error: {}", e.message),
+                                ),
+                            };
+                        let reason = match status {
+                            200 => "OK",
+                            201 => "Created",
+                            400 => "Bad Request",
+                            404 => "Not Found",
+                            500 => "Internal Server Error",
+                            _ => "OK",
+                        };
+                        let response_str = format!(
+                            "HTTP/1.1 {} {}\r\nContent-Length: {}\r\nContent-Type: {}\r\nConnection: close\r\n\r\n{}",
+                            status,
+                            reason,
+                            resp_body.len(),
+                            content_type,
+                            resp_body
+                        );
+                        stream.write_all(response_str.as_bytes()).ok();
+                        stream.flush().ok();
                     }
                     Ok(RuntimeValue::Null)
                 },

@@ -520,68 +520,13 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
         }
     }
 
-    // Additional standard routes required by WebForge specifications
-    routes.insert("/home".to_string());
-    routes.insert("/loading".to_string());
-    routes.insert("/language".to_string());
-    routes.insert("/framework".to_string());
-    routes.insert("/features".to_string());
-    routes.insert("/showcase".to_string());
-    routes.insert("/showcase/3d".to_string());
-    routes.insert("/playground".to_string());
-    routes.insert("/docs".to_string());
-    routes.insert("/docs/getting-started".to_string());
-    routes.insert("/docs/syntax".to_string());
-    routes.insert("/docs/routing".to_string());
-    routes.insert("/docs/api".to_string());
-    routes.insert("/docs/3d".to_string());
-    routes.insert("/examples".to_string());
-    routes.insert("/examples/fullstack".to_string());
-    routes.insert("/packages".to_string());
-    routes.insert("/roadmap".to_string());
-    routes.insert("/community".to_string());
-    routes.insert("/404".to_string());
-
-    // Generate static route folders for direct browser navigation and static hosting
+    // Generate static route folders for declared pages only
     for r in &routes {
         let clean = r.trim_start_matches('/');
         let target_dir = dist_dir.join(clean);
         let _ = std::fs::create_dir_all(&target_dir);
         let _ = std::fs::write(target_dir.join("index.html"), &html);
     }
-
-    // Emit static API mock endpoints for static file hosts
-    let api_dir = dist_dir.join("api");
-    let _ = std::fs::create_dir_all(&api_dir);
-    let health_json = serde_json::json!({
-        "status": "ok",
-        "framework": "WebForge",
-        "version": "2.0.0",
-        "language": "TechScript",
-        "compiler": "techscriptc / webforge",
-        "database": "SQLite (integrated)",
-        "routes_supported": routes.len() + 1,
-        "security": "strict-isolated"
-    })
-    .to_string();
-    let _ = std::fs::write(api_dir.join("health"), &health_json);
-
-    let examples_json = serde_json::json!([
-        { "id": "01-counter", "title": "Interactive State & Events", "category": "basics" },
-        { "id": "02-3d-lab", "title": "Procedural 3D Visualizer", "category": "3d" },
-        { "id": "03-sqlite-fullstack", "title": "Embedded SQLite Persistence", "category": "backend" },
-        { "id": "04-multipage-router", "title": "SPA Routing Engine", "category": "routing" }
-    ]).to_string();
-    let _ = std::fs::write(api_dir.join("examples"), &examples_json);
-
-    let feedback_json = serde_json::json!({
-        "status": "ok",
-        "message": "Feedback received and stored",
-        "endpoint": "/api/feedback",
-        "database": "SQLite (webforge.db)"
-    })
-    .to_string();
-    let _ = std::fs::write(api_dir.join("feedback"), &feedback_json);
 
     // Extract styles if present in HTML, or generate canonical WebForge stylesheet
     let styles_css_path = dist_dir.join("styles.css");

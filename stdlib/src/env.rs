@@ -108,16 +108,12 @@ pub fn env_args(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
-    let r_args: Vec<RuntimeValue> = std::env::args().map(RuntimeValue::Str).collect();
+    let r_args: Vec<RuntimeValue> = ctx
+        .script_args
+        .iter()
+        .cloned()
+        .map(RuntimeValue::Str)
+        .collect();
     Ok(RuntimeValue::List {
         items: Rc::new(RefCell::new(r_args)),
         is_const: false,

@@ -113,6 +113,7 @@ impl SymbolTable {
         add("uuid");
         add("url");
         add("system");
+        add("benchmark");
         add("toml");
         add("database");
         add("graphics");

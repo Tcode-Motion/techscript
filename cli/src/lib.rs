@@ -326,7 +326,13 @@ pub enum Commands {
     EmitObj { file: String },
 
     /// Runs benchmark suite comparing VM, native, and JIT
-    Benchmark,
+    Benchmark {
+        /// Optional inline TechScript code or file path to benchmark
+        code: Option<String>,
+        /// Number of iterations to execute when benchmarking inline code or a file
+        #[arg(short, long, default_value_t = 1000)]
+        iterations: u64,
+    },
 
     /// Generates shell completion scripts
     Completion {

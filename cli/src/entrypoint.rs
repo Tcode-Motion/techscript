@@ -247,7 +247,9 @@ pub fn run() {
         Commands::EmitLlvm { file } => crate::commands::emit::emit_llvm(file),
         Commands::EmitAsm { file } => crate::commands::emit::emit_asm(file),
         Commands::EmitObj { file } => crate::commands::emit::emit_obj(file),
-        Commands::Benchmark => crate::commands::benchmark::execute(),
+        Commands::Benchmark { code, iterations } => {
+            crate::commands::benchmark::execute(code.as_deref(), *iterations)
+        }
         Commands::Completion { shell } => crate::commands::completion::execute(shell),
         Commands::Examples => crate::commands::examples::execute(),
         Commands::Docs { section } => crate::commands::docs::execute(section.as_deref()),

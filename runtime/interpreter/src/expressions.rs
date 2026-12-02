@@ -375,6 +375,27 @@ impl Interpreter {
     ) -> EvalResult {
         match obj_val {
             RuntimeValue::List { .. } => {
+                if let RuntimeValue::List { items, .. } = idx_val {
+                    return techscript_runtime::collections::slice_get(&obj_val, &items.borrow())
+                        .map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        });
+                }
+                let idx = idx_val.try_into_int()?;
+                list_get(&obj_val, idx).map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })
+            }
+            RuntimeValue::Str(_) => {
+                if let RuntimeValue::List { items, .. } = idx_val {
+                    return techscript_runtime::collections::slice_get(&obj_val, &items.borrow())
+                        .map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        });
+                }
                 let idx = idx_val.try_into_int()?;
                 list_get(&obj_val, idx).map_err(|mut e| {
                     e.span = Some(span);

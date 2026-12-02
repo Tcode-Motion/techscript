@@ -506,8 +506,26 @@ impl Interpreter {
             other => other,
         };
         let std = self.env.borrow().lookup("std")?;
-        let module = self.eval_member_access(std, std_name, import.span)?;
-        self.env.borrow_mut().define(requested, module, true);
+        if let Ok(module) = self.eval_member_access(std, std_name, import.span) {
+            let bind_name = if let Some(ref syms) = import.symbols {
+                if syms.len() == 1 && syms[0].name != "*" {
+                    syms[0].name.clone()
+                } else {
+                    requested
+                }
+            } else {
+                requested
+            };
+            self.env.borrow_mut().define(bind_name, module, true);
+        } else if let Some(ref syms) = import.symbols {
+            if syms.len() == 1 && syms[0].name != "*" {
+                if let Ok(mod_val) = self.env.borrow().lookup(&requested) {
+                    self.env
+                        .borrow_mut()
+                        .define(syms[0].name.clone(), mod_val, true);
+                }
+            }
+        }
         Ok(FlowSignal::Normal)
     }
     /// Evaluate a DSL block to a DslBlockValue at runtime.
@@ -897,12 +915,7 @@ impl Callable for BridgedMethod {
         // Evaluate the bridged method. Since we need to traverse AST, let's create a temporary interpreter
         // using the method's closure environment!
         let mut interpreter = Interpreter {
-            ctx: techscript_runtime::RuntimeContext {
-                config: ctx.config.clone(),
-                global_env: Rc::clone(&ctx.global_env),
-                registry: techscript_runtime::NativeRegistry::new(),
-                resources: Rc::clone(&ctx.resources),
-            },
+            ctx: ctx.clone_for_subcall(),
             env: Rc::clone(&self.user_func.closure),
             call_stack: Vec::new(),
             main_invoked: false,

@@ -605,6 +605,12 @@ impl<'a> Parser<'a> {
         while self.match_token(TokenKind::Dot) {
             path.push(self.parse_identifier(reporter)?);
         }
+        let mut symbols = None;
+        if self.check(TokenKind::Identifier) && self.peek().lexeme == "as" {
+            self.advance(); // consume 'as'
+            let alias = self.parse_identifier(reporter)?;
+            symbols = Some(vec![alias]);
+        }
         self.consume_terminator(reporter)?;
 
         // Register DSL keywords from the imported module
@@ -616,7 +622,7 @@ impl<'a> Parser<'a> {
         self.register_dsl_keywords(&module_name);
 
         let span = Span::new(start_pos, self.previous().span.end);
-        Ok(ImportStmt::new(self.next_id(), path, None, span))
+        Ok(ImportStmt::new(self.next_id(), path, symbols, span))
     }
 
     /// Parse a declarative DSL block: `keyword [args...]` newline `[body...]` `end`

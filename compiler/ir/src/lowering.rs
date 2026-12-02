@@ -272,13 +272,12 @@ impl LoweringContext {
         self.builder.declare_import(path_str);
 
         if let Some(symbols) = &import_stmt.symbols {
-            if import_stmt.path.len() > 1
-                && symbols.len() == 1
+            if symbols.len() == 1
                 && !symbols[0].name.contains(':')
                 && symbols[0].name != "*"
             {
                 let alias_name = symbols[0].name.clone();
-                // For namespace alias, the global variable representing it is the root namespace of the path
+                // For namespace alias (`use mod as alias`), bind alias to the module's root namespace
                 let root_name = import_stmt.path[0].name.clone();
                 let global_id = self.builder.declare_global(root_name, IRType::Any);
                 self.symbol_map

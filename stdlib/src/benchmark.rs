@@ -13,10 +13,32 @@ impl StdlibRegistry {
             "run".to_string(),
             Rc::new(StdFunction {
                 name: "run".to_string(),
-                arity: 0,
-                callback: |_ctx, _args| {
+                arity: 1,
+                callback: |ctx, args| {
+                    let iterations = if args.len() > 1 {
+                        args[1].try_into_int().unwrap_or(1000).max(1) as u64
+                    } else {
+                        1000
+                    };
                     let start = Instant::now();
-                    Ok(RuntimeValue::Float(start.elapsed().as_secs_f64()))
+                    for _ in 0..iterations {
+                        ctx.call_value(&args[0], Vec::new())?;
+                    }
+                    let elapsed = start.elapsed().as_secs_f64();
+                    let mut res = indexmap::IndexMap::new();
+                    res.insert("iterations".to_string(), RuntimeValue::Int(iterations as i64));
+                    res.insert("elapsed_s".to_string(), RuntimeValue::Float(elapsed));
+                    res.insert("elapsed_ms".to_string(), RuntimeValue::Float(elapsed * 1000.0));
+                    let ops = if elapsed > 0.0 {
+                        (iterations as f64) / elapsed
+                    } else {
+                        0.0
+                    };
+                    res.insert("ops_per_sec".to_string(), RuntimeValue::Float(ops));
+                    Ok(RuntimeValue::Map {
+                        entries: Rc::new(std::cell::RefCell::new(res)),
+                        is_const: false,
+                    })
                 },
             }),
         );

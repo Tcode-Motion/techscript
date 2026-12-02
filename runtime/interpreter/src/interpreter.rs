@@ -74,6 +74,22 @@ impl Interpreter {
             for (func_name, func) in &module.exports {
                 module_map.insert(func_name.clone(), RuntimeValue::Function(Rc::clone(func)));
             }
+            if short_name == "env" {
+                let args_list: Vec<RuntimeValue> = self
+                    .ctx
+                    .script_args
+                    .iter()
+                    .cloned()
+                    .map(RuntimeValue::Str)
+                    .collect();
+                module_map.insert(
+                    "args".to_string(),
+                    RuntimeValue::List {
+                        items: Rc::new(RefCell::new(args_list)),
+                        is_const: false,
+                    },
+                );
+            }
             self.env.borrow_mut().define(
                 short_name.to_string(),
                 RuntimeValue::Map {

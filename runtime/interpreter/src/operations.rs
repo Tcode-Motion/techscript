@@ -95,16 +95,29 @@ pub fn eval_binary(
     right: RuntimeValue,
 ) -> Result<RuntimeValue, RuntimeError> {
     match op {
-        "+" => match (left, right) {
+        "+" => match (&left, &right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Int(i1 + i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Float(f1 + f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(i as f64 + f)),
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f + i as f64)),
-            (RuntimeValue::Str(s1), RuntimeValue::Str(s2)) => Ok(RuntimeValue::Str(s1 + &s2)),
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(*i as f64 + f)),
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f + *i as f64)),
+            (RuntimeValue::Str(s1), RuntimeValue::Str(s2)) => {
+                Ok(RuntimeValue::Str(format!("{}{}", s1, s2)))
+            }
+            (RuntimeValue::List { items: a, .. }, RuntimeValue::List { items: b, .. }) => {
+                let a_borrow = a.borrow();
+                let b_borrow = b.borrow();
+                let mut combined = Vec::with_capacity(a_borrow.len() + b_borrow.len());
+                combined.extend(a_borrow.iter().cloned());
+                combined.extend(b_borrow.iter().cloned());
+                Ok(RuntimeValue::List {
+                    items: std::rc::Rc::new(std::cell::RefCell::new(combined)),
+                    is_const: false,
+                })
+            }
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
-                    expected: "compatible numbers or strings".to_string(),
-                    found: "mismatched types".to_string(),
+                    expected: "compatible numbers, strings, or lists for '+'".to_string(),
+                    found: format!("{} and {}", left.runtime_type(), right.runtime_type()),
                 },
                 None,
                 None,

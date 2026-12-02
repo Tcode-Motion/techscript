@@ -201,19 +201,11 @@ fn register_common_functions(
     );
 
     exports.insert(
-        "len".to_string(),
+        "length".to_string(),
         Rc::new(StdFunction {
-            name: "len".to_string(),
+            name: "length".to_string(),
             arity: 1,
-            callback: |_ctx, args| {
-                let len = match &args[0] {
-                    RuntimeValue::List { items, .. } => items.borrow().len(),
-                    RuntimeValue::Map { entries, .. } => entries.borrow().len(),
-                    RuntimeValue::Str(s) => s.len(),
-                    _ => 0,
-                };
-                Ok(RuntimeValue::Int(len as i64))
-            },
+            callback: |_ctx, args| techscript_runtime::native_function::runtime_value_length(&args[0]),
         }),
     );
 

@@ -22,4 +22,4 @@ do validate_route(route_id)
 end
 
 routes = get_navigation_routes()
-say $"[Navigation] Registered {len(routes)} AppForge companion routes."
+say $"[Navigation] Registered {length(routes)} AppForge companion routes."

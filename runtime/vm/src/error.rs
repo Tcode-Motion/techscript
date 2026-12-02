@@ -18,8 +18,8 @@ pub enum VMError {
     #[error("Invalid function reference at index {0}")]
     InvalidFunction(u32),
 
-    #[error("Type mismatch: expected {expected}, found {found}")]
-    TypeError { expected: String, found: String },
+    #[error("TypeError[E1011]: {0}")]
+    TypeError(String),
 
     #[error("Division by zero")]
     DivisionByZero,

@@ -1132,7 +1132,7 @@ impl LoweringContext {
             IRType::Any,
             for_stmt.span,
         );
-        let len_global = self.builder.declare_global("len".to_string(), IRType::Any);
+        let len_global = self.builder.declare_global("length".to_string(), IRType::Any);
         let len_call = self.builder.emit_instruction(
             Op::Call {
                 callee: Value::Global(len_global),

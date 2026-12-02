@@ -159,8 +159,9 @@ fn test_native_functions_dispatch() {
     let config = RuntimeConfig::default();
     let mut ctx = RuntimeContext::new(config);
 
-    let len_func = ctx.registry.lookup("len").unwrap();
-    assert_eq!(len_func.name(), "len");
+    let len_func = ctx.registry.lookup("length").unwrap();
+    assert!(ctx.registry.lookup("len").is_none());
+    assert_eq!(len_func.name(), "length");
     assert_eq!(len_func.arity(), 1);
 
     let list_val = RuntimeValue::List {

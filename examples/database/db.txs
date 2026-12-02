@@ -14,7 +14,7 @@ sqlite.execute(db, "INSERT INTO users (name) VALUES ('Bob')")
 
 say "Querying users..."
 rows = sqlite.query(db, "SELECT * FROM users ORDER BY id ASC")
-for i in 0..(len(rows))
+for i in 0..(length(rows))
     row = rows[i]
     say $"User #{i + 1}: {row.name}"
 end

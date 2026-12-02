@@ -26,7 +26,7 @@ impl NativeRegistry {
         registry.register("print", Rc::new(SayNative));
         registry.register("println", Rc::new(SayNative));
         registry.register("ask", Rc::new(AskNative));
-        registry.register("len", Rc::new(LenNative));
+        registry.register("length", Rc::new(LengthNative));
         registry.register("type_of", Rc::new(TypeOfNative));
         registry.register("range", Rc::new(RangeNative));
         registry.register("to_int", Rc::new(ToIntNative));
@@ -124,10 +124,31 @@ impl Callable for AskNative {
     }
 }
 
-pub struct LenNative;
-impl Callable for LenNative {
+/// Computes the length of a List, Str, Map (number of keys), or Tuple.
+pub fn runtime_value_length(val: &RuntimeValue) -> Result<RuntimeValue, RuntimeError> {
+    let len = match val {
+        RuntimeValue::Str(s) => s.len() as i64,
+        RuntimeValue::List { items, .. } => items.borrow().len() as i64,
+        RuntimeValue::Map { entries, .. } => entries.borrow().len() as i64,
+        RuntimeValue::Tuple(t) => t.len() as i64,
+        _ => {
+            return Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "List, Str, or Map".to_string(),
+                    found: val.runtime_type().to_string(),
+                },
+                None,
+                None,
+            ))
+        }
+    };
+    Ok(RuntimeValue::Int(len))
+}
+
+pub struct LengthNative;
+impl Callable for LengthNative {
     fn name(&self) -> &str {
-        "len"
+        "length"
     }
     fn arity(&self) -> usize {
         1
@@ -137,33 +158,17 @@ impl Callable for LenNative {
         _ctx: &mut RuntimeContext,
         args: Vec<RuntimeValue>,
     ) -> Result<RuntimeValue, RuntimeError> {
-        if args.is_empty() {
+        if args.len() != 1 {
             return Err(RuntimeError::new(
                 RuntimeErrorKind::ArityMismatch {
                     expected: 1,
-                    found: 0,
+                    found: args.len(),
                 },
                 None,
                 None,
             ));
         }
-        let len = match &args[0] {
-            RuntimeValue::Str(s) => s.len() as i64,
-            RuntimeValue::List { items, .. } => items.borrow().len() as i64,
-            RuntimeValue::Map { entries, .. } => entries.borrow().len() as i64,
-            RuntimeValue::Tuple(t) => t.len() as i64,
-            _ => {
-                return Err(RuntimeError::new(
-                    RuntimeErrorKind::TypeMismatch {
-                        expected: "collection or string".to_string(),
-                        found: args[0].runtime_type().to_string(),
-                    },
-                    None,
-                    None,
-                ))
-            }
-        };
-        Ok(RuntimeValue::Int(len))
+        runtime_value_length(&args[0])
     }
 }
 

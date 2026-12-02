@@ -66,7 +66,7 @@ impl SymbolTable {
         // ── Core native-registry built-ins ──────────────────────────────────
         add("say");
         add("ask");
-        add("len");
+        add("length");
         add("range");
         add("type_of");
         add("to_int");

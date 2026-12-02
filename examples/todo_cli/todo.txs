@@ -11,7 +11,7 @@ do add_todo(todo_list, title)
 end
 
 do complete_todo(todo_list, index)
-    when index < len(todo_list)
+    when index < length(todo_list)
         todo_list[index]["completed"] = true
         say $"Completed: {todo_list[index].title}"
     else
@@ -21,7 +21,7 @@ end
 
 do print_todos(todo_list)
     say "--- TODO LIST ---"
-    for i in 0..(len(todo_list) - 1)
+    for i in 0..(length(todo_list) - 1)
         status = "[ ]"
         when todo_list[i]["completed"]
             status = "[x]"

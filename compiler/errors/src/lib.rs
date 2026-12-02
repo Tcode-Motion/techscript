@@ -177,10 +177,23 @@ impl DiagnosticReporter {
         &self.diagnostics
     }
 
-    /// Renders all diagnostics to standard output.
-    pub fn print_diagnostics(&self, _source: &str, _file_name: &str) {
+    /// Renders all diagnostics to standard error with file, line, column, and help hints.
+    pub fn print_diagnostics(&self, source: &str, file_name: &str) {
         for diag in &self.diagnostics {
-            println!("{:?}[{:?}]: {}", diag.level, diag.code, diag.message);
+            let offset = diag.span.start.min(source.len());
+            let prefix = &source[..offset];
+            let line = prefix.bytes().filter(|&b| b == b'\n').count() + 1;
+            let col = prefix
+                .rfind('\n')
+                .map(|p| offset - p)
+                .unwrap_or(offset + 1);
+            eprintln!(
+                "{}:{}:{}: {:?}[{:?}]: {}",
+                file_name, line, col, diag.level, diag.code, diag.message
+            );
+            if let Some(help) = &diag.help {
+                eprintln!("  help: {}", help);
+            }
         }
     }
 }

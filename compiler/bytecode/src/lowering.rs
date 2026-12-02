@@ -129,6 +129,17 @@ impl BytecodeLowerer {
                     TerminatorKind::Return(val) => {
                         if let Some(ref v) = val {
                             self.emit_load(v, term.span);
+                        } else {
+                            let const_idx = self
+                                .builder
+                                .constants
+                                .add(techscript_ast::LiteralVal::None);
+                            self.builder.emit(
+                                Opcode::LoadConst,
+                                vec![Operand::ConstantIndex(const_idx)],
+                                term.span,
+                                techscript_ir::types::InstructionId(9999),
+                            );
                         }
                         self.builder.emit(
                             Opcode::Return,

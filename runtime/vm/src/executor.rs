@@ -156,21 +156,37 @@ impl VM {
                 Opcode::Add => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a + b),
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a + b)
                         }
-                        (RuntimeValue::Str(mut a), RuntimeValue::Str(b)) => {
-                            // Bolt ⚡: In-place string append reuses buffer capacity and avoids fresh allocation
-                            a.push_str(&b);
-                            RuntimeValue::Str(a)
+                        (RuntimeValue::Str(a), RuntimeValue::Str(b)) => {
+                            let mut combined = String::with_capacity(a.len() + b.len());
+                            combined.push_str(a);
+                            combined.push_str(b);
+                            RuntimeValue::Str(combined)
+                        }
+                        (
+                            RuntimeValue::List { items: a, .. },
+                            RuntimeValue::List { items: b, .. },
+                        ) => {
+                            let a_borrow = a.borrow();
+                            let b_borrow = b.borrow();
+                            let mut combined = Vec::with_capacity(a_borrow.len() + b_borrow.len());
+                            combined.extend(a_borrow.iter().cloned());
+                            combined.extend(b_borrow.iter().cloned());
+                            RuntimeValue::List {
+                                items: std::rc::Rc::new(std::cell::RefCell::new(combined)),
+                                is_const: false,
+                            }
                         }
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric/String".to_string(),
-                                found: "mismatched".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot add {} and {} with '+'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -179,16 +195,17 @@ impl VM {
                 Opcode::Sub => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a - b),
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a - b)
                         }
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot subtract {} from {} with '-'",
+                                right.runtime_type(),
+                                left.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -197,16 +214,17 @@ impl VM {
                 Opcode::Mul => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a * b),
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
                             RuntimeValue::Float(a * b)
                         }
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot multiply {} and {} with '*'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -215,11 +233,11 @@ impl VM {
                 Opcode::Div => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(_), RuntimeValue::Int(0)) => {
                             return Err(VMError::DivisionByZero)
                         }
-                        (RuntimeValue::Float(_), RuntimeValue::Float(0.0)) => {
+                        (RuntimeValue::Float(_), RuntimeValue::Float(f)) if *f == 0.0 => {
                             return Err(VMError::DivisionByZero)
                         }
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a / b),
@@ -227,10 +245,11 @@ impl VM {
                             RuntimeValue::Float(a / b)
                         }
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot divide {} by {} with '/'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -239,16 +258,17 @@ impl VM {
                 Opcode::Mod => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(_), RuntimeValue::Int(0)) => {
                             return Err(VMError::DivisionByZero)
                         }
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a % b),
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Int".to_string(),
-                                found: "non-integer".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot compute modulo of {} and {} with '%' (expected Int and Int)",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -256,14 +276,14 @@ impl VM {
 
                 Opcode::Neg => {
                     let val = self.stack.pop()?;
-                    let res = match val {
+                    let res = match &val {
                         RuntimeValue::Int(n) => RuntimeValue::Int(-n),
                         RuntimeValue::Float(f) => RuntimeValue::Float(-f),
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot apply unary '-' to {}",
+                                val.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(res)?;
@@ -390,14 +410,15 @@ impl VM {
                 Opcode::Less => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a < b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a < b,
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot compare {} and {} with '<'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(RuntimeValue::Bool(res))?;
@@ -406,14 +427,15 @@ impl VM {
                 Opcode::LessEqual => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a <= b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a <= b,
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot compare {} and {} with '<='",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(RuntimeValue::Bool(res))?;
@@ -422,14 +444,15 @@ impl VM {
                 Opcode::Greater => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a > b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a > b,
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot compare {} and {} with '>'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(RuntimeValue::Bool(res))?;
@@ -438,14 +461,15 @@ impl VM {
                 Opcode::GreaterEqual => {
                     let right = self.stack.pop()?;
                     let left = self.stack.pop()?;
-                    let res = match (left, right) {
+                    let res = match (&left, &right) {
                         (RuntimeValue::Int(a), RuntimeValue::Int(b)) => a >= b,
                         (RuntimeValue::Float(a), RuntimeValue::Float(b)) => a >= b,
                         _ => {
-                            return Err(VMError::TypeError {
-                                expected: "Numeric".to_string(),
-                                found: "non-numeric".to_string(),
-                            })
+                            return Err(VMError::TypeError(format!(
+                                "cannot compare {} and {} with '>='",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
                         }
                     };
                     self.stack.push(RuntimeValue::Bool(res))?;
@@ -614,11 +638,11 @@ impl VM {
                                 };
                                 self.stack.push(ret)?;
                             }
-                            _ => {
-                                return Err(VMError::TypeError {
-                                    expected: "Callable".to_string(),
-                                    found: "non-callable".to_string(),
-                                })
+                            other => {
+                                return Err(VMError::TypeError(format!(
+                                    "cannot call value of type {} (expected Function or Callable)",
+                                    other.runtime_type()
+                                )))
                             }
                         }
                     } else {
@@ -627,7 +651,15 @@ impl VM {
                 }
 
                 Opcode::Return => {
-                    let ret = self.stack.pop().unwrap_or(RuntimeValue::Null);
+                    let ret = if let Some(frame) = self.frames.last() {
+                        if self.stack.len() > frame.base_pointer {
+                            self.stack.pop()?
+                        } else {
+                            RuntimeValue::Null
+                        }
+                    } else {
+                        RuntimeValue::Null
+                    };
                     if let Some(frame) = self.frames.last() {
                         if self.frames.len() == 1 {
                             let func = &self.module.functions[frame.function_idx as usize];
@@ -790,10 +822,10 @@ impl VM {
                         let name = match lit {
                             LiteralVal::Str(s) => s,
                             _ => {
-                                return Err(VMError::TypeError {
-                                    expected: "String".to_string(),
-                                    found: "non-string".to_string(),
-                                })
+                                return Err(VMError::TypeError(
+                                    "cannot load field: field name constant must be String"
+                                        .to_string(),
+                                ))
                             }
                         };
 
@@ -824,10 +856,11 @@ impl VM {
                                 }
                             }
                             other => {
-                                return Err(VMError::TypeError {
-                                    expected: "map, model, or struct".to_string(),
-                                    found: other.runtime_type().to_string(),
-                                });
+                                return Err(VMError::TypeError(format!(
+                                    "cannot access field '{}' on {} (expected Map, Model, or Struct)",
+                                    name,
+                                    other.runtime_type()
+                                )));
                             }
                         };
                         self.stack.push(res)?;
@@ -846,10 +879,10 @@ impl VM {
                         let name = match lit {
                             LiteralVal::Str(s) => s,
                             _ => {
-                                return Err(VMError::TypeError {
-                                    expected: "String".to_string(),
-                                    found: "non-string".to_string(),
-                                })
+                                return Err(VMError::TypeError(
+                                    "cannot store field: field name constant must be String"
+                                        .to_string(),
+                                ))
                             }
                         };
 
@@ -872,10 +905,11 @@ impl VM {
                                 inst.borrow_mut().fields.insert(name.clone(), value.clone());
                             }
                             other => {
-                                return Err(VMError::TypeError {
-                                    expected: "map, model, or struct".to_string(),
-                                    found: other.runtime_type().to_string(),
-                                });
+                                return Err(VMError::TypeError(format!(
+                                    "cannot assign field '{}' on {} (expected Map, Model, or Struct)",
+                                    name,
+                                    other.runtime_type()
+                                )));
                             }
                         }
                         self.stack.push(value)?;

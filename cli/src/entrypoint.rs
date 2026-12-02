@@ -165,13 +165,27 @@ pub fn run() {
             show_return,
             debug,
             double_click,
+            allow_read,
+            allow_write,
+            allow_net,
+            allow_env,
+            allow_run,
+            allow_all,
         } => {
             let prof = if *release {
                 Some("release")
             } else {
                 profile.as_deref()
             };
-            crate::commands::run::execute(
+            let perms = crate::commands::run::RunPermissions {
+                allow_read: allow_read.clone(),
+                allow_write: allow_write.clone(),
+                allow_net: *allow_net,
+                allow_env: *allow_env,
+                allow_run: *allow_run,
+                allow_all: *allow_all,
+            };
+            crate::commands::run::execute_with_perms(
                 file,
                 prof,
                 backend.as_deref(),
@@ -182,6 +196,7 @@ pub fn run() {
                 *show_return,
                 *debug,
                 *double_click,
+                perms,
             )
         }
         Commands::Build {

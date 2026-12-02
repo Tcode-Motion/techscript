@@ -76,6 +76,7 @@ pub struct CompilationPipeline {
     pub events: EventBus,
     pub logger: Logger,
     pub profiler: TimingProfiler,
+    pub runtime_config: Option<techscript_runtime::context::RuntimeConfig>,
 }
 
 impl CompilationPipeline {
@@ -96,6 +97,7 @@ impl CompilationPipeline {
             events,
             logger,
             profiler,
+            runtime_config: None,
         }
     }
 
@@ -372,8 +374,9 @@ impl CompilationPipeline {
                 let bytecode = result.bytecode.as_ref().ok_or_else(|| {
                     anyhow::anyhow!("Cannot execute compiled unit: Compilation failed.")
                 })?;
-                // Run using VM
-                techscript_vm::run_with_span(bytecode.clone()).map_err(|(e, span)| {
+                // Run using VM with active runtime capability policy
+                let rt_cfg = self.runtime_config.clone().unwrap_or_default();
+                techscript_vm::run_with_config_and_span(bytecode.clone(), rt_cfg).map_err(|(e, span)| {
                     let code = match &e {
                         techscript_vm::VMError::DivisionByZero => {
                             techscript_errors::ErrorCode::E1010
@@ -411,10 +414,11 @@ impl CompilationPipeline {
                 }
                 let checked = techscript_semantic::analyze(program, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter semantic analysis error"))?;
+                let rt_cfg = self.runtime_config.clone().unwrap_or_default();
                 let interp_res = std::thread::Builder::new()
                     .stack_size(16 * 1024 * 1024)
                     .spawn(move || {
-                        techscript_interpreter::interpret(checked)
+                        techscript_interpreter::interpret_with_config(checked, rt_cfg)
                             .map(|v| {
                                 if v == RuntimeValue::Null {
                                     None

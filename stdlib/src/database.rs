@@ -44,16 +44,9 @@ fn std_database_connect(
 ) -> Result<RuntimeValue, RuntimeError> {
     let url = args[0].try_into_string()?;
 
-    // Whitelist sandbox checks: require FileSystem capability for local files
-    if url != ":memory:" && !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied for local database file"
-                    .to_string(),
-            ),
-            None,
-            None,
-        ));
+    // SQLite/database file access counts as FileSystem write
+    if url != ":memory:" {
+        ctx.config.check_write(std::path::Path::new(&url))?;
     }
 
     let conn = if url == ":memory:" {

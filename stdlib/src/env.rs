@@ -12,15 +12,7 @@ pub fn env_get(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let key = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -42,15 +34,7 @@ pub fn env_set(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let key = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -85,15 +69,7 @@ pub fn env_all(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let mut entries = indexmap::IndexMap::new();
     for (k, v) in std::env::vars() {
         entries.insert(k, RuntimeValue::Str(v));
@@ -124,15 +100,7 @@ pub fn env_current_dir(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let p = std::env::current_dir()
         .unwrap_or_default()
         .to_string_lossy()

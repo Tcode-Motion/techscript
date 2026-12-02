@@ -102,6 +102,30 @@ pub enum Commands {
         /// Flag to indicate double-click execution from file manager
         #[arg(long = "double-click")]
         double_click: bool,
+
+        /// Allow FileSystem read access (optionally confined to a path)
+        #[arg(long = "allow-read", num_args = 0..=1, default_missing_value = "*")]
+        allow_read: Option<String>,
+
+        /// Allow FileSystem write access (optionally confined to a path)
+        #[arg(long = "allow-write", num_args = 0..=1, default_missing_value = "*")]
+        allow_write: Option<String>,
+
+        /// Allow Network access
+        #[arg(long = "allow-net")]
+        allow_net: bool,
+
+        /// Allow Environment variable access
+        #[arg(long = "allow-env")]
+        allow_env: bool,
+
+        /// Allow Process execution
+        #[arg(long = "allow-run")]
+        allow_run: bool,
+
+        /// Grant all capabilities for this run only
+        #[arg(long = "allow-all")]
+        allow_all: bool,
     },
 
     /// Compiles project sources to a bytecode bundle

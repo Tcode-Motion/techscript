@@ -11,15 +11,7 @@ use techscript_runtime::{
 
 macro_rules! execute_request {
     ($ctx:expr, $req_name:expr, $req:expr) => {{
-        if !$ctx.config.capabilities.contains(&Capability::Network) {
-            return Err(RuntimeError::new(
-                RuntimeErrorKind::InvalidOperation(
-                    "Security policy violation: Network capability is denied".to_string(),
-                ),
-                None,
-                None,
-            ));
-        }
+        $ctx.config.check_net()?;
 
         let (status, body) = match $req {
             Ok(resp) => {
@@ -138,15 +130,7 @@ impl StdlibRegistry {
                 name: "listen".to_string(),
                 arity: 2,
                 callback: |ctx, args| {
-                    if !ctx.config.capabilities.contains(&Capability::Network) {
-                        return Err(RuntimeError::new(
-                            RuntimeErrorKind::InvalidOperation(
-                                "Security policy violation: Network capability is denied".to_string(),
-                            ),
-                            None,
-                            None,
-                        ));
-                    }
+                    ctx.config.check_net()?;
                     let port = args[0].try_into_int()?;
                     let callback = args[1].clone();
 

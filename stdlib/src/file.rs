@@ -75,15 +75,6 @@ fn file_read(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -97,6 +88,7 @@ fn file_read(
             ))
         }
     };
+    ctx.config.check_read(std::path::Path::new(&path))?;
     let content = fs::read_to_string(&path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -111,15 +103,6 @@ fn file_write(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -133,6 +116,7 @@ fn file_write(
             ))
         }
     };
+    ctx.config.check_write(std::path::Path::new(&path))?;
     let content = match &args[1] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -160,15 +144,6 @@ fn file_copy(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let src = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -195,6 +170,8 @@ fn file_copy(
             ))
         }
     };
+    ctx.config.check_read(std::path::Path::new(&src))?;
+    ctx.config.check_write(std::path::Path::new(&dest))?;
     fs::copy(&src, &dest).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -209,15 +186,6 @@ fn file_remove(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -231,6 +199,7 @@ fn file_remove(
             ))
         }
     };
+    ctx.config.check_write(std::path::Path::new(&path))?;
     fs::remove_file(&path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -245,15 +214,6 @@ fn file_exists(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -267,5 +227,6 @@ fn file_exists(
             ))
         }
     };
+    ctx.config.check_read(std::path::Path::new(&path))?;
     Ok(RuntimeValue::Bool(std::path::Path::new(&path).exists()))
 }

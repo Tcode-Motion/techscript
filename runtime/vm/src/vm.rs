@@ -26,8 +26,19 @@ pub struct VM {
 }
 
 impl VM {
-    /// Creates a VM state around a bytecode module.
+    /// Creates a VM state around a bytecode module with default configuration.
     pub fn new(module: BytecodeModule) -> Self {
+        Self::with_config(
+            module,
+            techscript_runtime::context::RuntimeConfig::default(),
+        )
+    }
+
+    /// Creates a VM state around a bytecode module with explicit runtime configuration.
+    pub fn with_config(
+        module: BytecodeModule,
+        config: techscript_runtime::context::RuntimeConfig,
+    ) -> Self {
         let mut vm = Self {
             module,
             stack: ValueStack::new(65536),
@@ -38,9 +49,7 @@ impl VM {
             profiler: VMProfiler::new(),
             debugger: VMDebugger::new(),
             running: false,
-            ctx: techscript_runtime::RuntimeContext::new(
-                techscript_runtime::context::RuntimeConfig::default(),
-            ),
+            ctx: techscript_runtime::RuntimeContext::new(config),
             last_error_span: None,
         };
         vm.initialize_std();

@@ -791,9 +791,30 @@ impl<'a> Lexer<'a> {
                 continue;
             }
 
-            if remaining.starts_with("f\"") {
+            let is_fstring_prefix = remaining.starts_with("f\"") || remaining.starts_with("$\"");
+            let contains_interpolation = if remaining.starts_with('"') && !is_fstring_prefix {
+                let mut in_escape = false;
+                let mut found = false;
+                for c in remaining[1..].chars() {
+                    if in_escape {
+                        in_escape = false;
+                    } else if c == '\\' {
+                        in_escape = true;
+                    } else if c == '"' {
+                        break;
+                    } else if c == '{' {
+                        found = true;
+                        break;
+                    }
+                }
+                found
+            } else {
+                false
+            };
+
+            if is_fstring_prefix || contains_interpolation {
                 if self.scan_string(true, reporter).is_err() {
-                    self.pos += 2; // skip start of f-string
+                    self.pos += if is_fstring_prefix { 2 } else { 1 };
                 }
                 continue;
             } else if remaining.starts_with('"') {

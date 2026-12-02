@@ -10,6 +10,13 @@ use std::collections::HashMap;
 use techscript_ast::LiteralVal;
 use techscript_common::Span;
 
+/// Saved builder state for pausing an enclosing function while lowering a nested function/lambda.
+pub struct FunctionBuilderState {
+    pub function: Option<Function>,
+    pub current_block: Option<BasicBlock>,
+    pub blocks_in_progress: Vec<BasicBlock>,
+}
+
 /// Helper builder to construct an intermediate representation (IR) program module.
 pub struct IRBuilder {
     value_counter: u32,
@@ -118,6 +125,22 @@ impl IRBuilder {
     /// Declares an export.
     pub fn declare_export(&mut self, name: String) {
         self.exports.push(name);
+    }
+
+    /// Pauses building the current function without sealing it, returning its state.
+    pub fn push_function_context(&mut self) -> FunctionBuilderState {
+        FunctionBuilderState {
+            function: self.current_function.take(),
+            current_block: self.current_block.take(),
+            blocks_in_progress: std::mem::take(&mut self.blocks_in_progress),
+        }
+    }
+
+    /// Resumes building a previously paused function.
+    pub fn pop_function_context(&mut self, state: FunctionBuilderState) {
+        self.current_function = state.function;
+        self.current_block = state.current_block;
+        self.blocks_in_progress = state.blocks_in_progress;
     }
 
     /// Starts building a new function.

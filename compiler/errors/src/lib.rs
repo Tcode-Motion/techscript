@@ -35,6 +35,7 @@ pub enum ErrorCode {
     E0010, // Trailing underscore in number literal (e.g. `42_`)
     E0011, // Empty numeric literal after base prefix (e.g. `0x`)
     E0012, // Invalid digit for numeric base (e.g. `0b102`)
+    E0013, // Integer literal out of 64-bit signed range
     E0021, // Unterminated string literal
 
     // ── Parser Errors (TSE0100 – TSE0299) ────────────────────────────────────

@@ -86,7 +86,20 @@ impl<'a> Parser<'a> {
             TokenKind::IntLiteral => {
                 let val = match self.parse_int_value(&token.lexeme) {
                     Ok(i) => LiteralVal::Int(i),
-                    Err(_) => LiteralVal::Int(0),
+                    Err(_) => {
+                        reporter.report(techscript_errors::Diagnostic::new(
+                            techscript_errors::DiagnosticLevel::Error,
+                            ErrorCode::E0013,
+                            format!(
+                                "Integer literal '{}' is out of range for 64-bit signed integer ({}..={})",
+                                token.lexeme,
+                                i64::MIN,
+                                i64::MAX
+                            ),
+                            token.span,
+                        ));
+                        return Err(());
+                    }
                 };
                 Ok(Expression::Literal(LiteralExpr::new(
                     self.next_id(),

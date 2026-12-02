@@ -67,6 +67,10 @@ pub enum Opcode {
     LoadUpvalue,
     StoreUpvalue,
     CloseUpvalue,
+    AllocCell,
+    LoadCell,
+    StoreCell,
+    MakeClosure,
 
     // ── Exceptions ──────────────────────────────────────────────────────────
     Throw,
@@ -129,6 +133,10 @@ impl Opcode {
             Opcode::LoadUpvalue => 1,
             Opcode::StoreUpvalue => -1,
             Opcode::CloseUpvalue => 0,
+            Opcode::AllocCell => 0,
+            Opcode::LoadCell => 0,
+            Opcode::StoreCell => -2,
+            Opcode::MakeClosure => 1,
 
             Opcode::Throw => -1,
             Opcode::Try => 0,

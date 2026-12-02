@@ -104,15 +104,14 @@ impl VM {
                                 self.module.globals[idx as usize].0.clone()
                             }
                         };
-                        let val = if self.module.functions.iter().any(|f| f.name == name)
-                            || self.native_bridge.has_function(&name)
-                        {
+                        let val = if self.module.functions.iter().any(|f| f.name == name) {
+                            RuntimeValue::Str(name)
+                        } else if let Some(val) = self.globals.get(&name) {
+                            val.clone()
+                        } else if self.native_bridge.has_function(&name) {
                             RuntimeValue::Str(name)
                         } else {
-                            self.globals
-                                .get(&name)
-                                .cloned()
-                                .unwrap_or(RuntimeValue::Null)
+                            RuntimeValue::Null
                         };
                         self.stack.push(val)?;
                     } else {
@@ -262,10 +261,78 @@ impl VM {
                         (RuntimeValue::Int(_), RuntimeValue::Int(0)) => {
                             return Err(VMError::DivisionByZero)
                         }
-                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => RuntimeValue::Int(a % b),
+                        (RuntimeValue::Float(_), RuntimeValue::Float(f)) if *f == 0.0 => {
+                            return Err(VMError::DivisionByZero)
+                        }
+                        (RuntimeValue::Int(_), RuntimeValue::Float(f)) if *f == 0.0 => {
+                            return Err(VMError::DivisionByZero)
+                        }
+                        (RuntimeValue::Float(_), RuntimeValue::Int(0)) => {
+                            return Err(VMError::DivisionByZero)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Int(a.wrapping_rem(*b))
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float(a % b)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float((*a as f64) % b)
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float(a % (*b as f64))
+                        }
                         _ => {
                             return Err(VMError::TypeError(format!(
-                                "cannot compute modulo of {} and {} with '%' (expected Int and Int)",
+                                "cannot compute remainder of {} and {} with '%'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
+                        }
+                    };
+                    self.stack.push(res)?;
+                }
+
+                Opcode::IntDiv => {
+                    let right = self.stack.pop()?;
+                    let left = self.stack.pop()?;
+                    let res = match (&left, &right) {
+                        (RuntimeValue::Int(_), RuntimeValue::Int(0)) => {
+                            return Err(VMError::DivisionByZero)
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Int(a.wrapping_div(*b))
+                        }
+                        _ => {
+                            return Err(VMError::TypeError(format!(
+                                "cannot integer-divide {} by {} with '//'",
+                                left.runtime_type(),
+                                right.runtime_type()
+                            )))
+                        }
+                    };
+                    self.stack.push(res)?;
+                }
+
+                Opcode::Pow => {
+                    let right = self.stack.pop()?;
+                    let left = self.stack.pop()?;
+                    let res = match (&left, &right) {
+                        (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float((*a as f64).powf(*b as f64))
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float(a.powf(*b))
+                        }
+                        (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                            RuntimeValue::Float((*a as f64).powf(*b))
+                        }
+                        (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                            RuntimeValue::Float(a.powf(*b as f64))
+                        }
+                        _ => {
+                            return Err(VMError::TypeError(format!(
+                                "cannot raise {} to power {} with '**'",
                                 left.runtime_type(),
                                 right.runtime_type()
                             )))
@@ -525,29 +592,62 @@ impl VM {
 
                         let callee = self.stack.pop()?;
                         match callee {
-                            RuntimeValue::Str(name) if self.native_bridge.has_function(&name) => {
-                                let ret = self.native_bridge.call(&name, &args)?;
-                                self.stack.push(ret)?;
-                            }
                             RuntimeValue::Str(name) => {
-                                // Try finding in module's compiled functions
+                                // User-defined functions in the module take precedence over global native aliases
+                                if let Some(target_idx) =
+                                    self.module.functions.iter().position(|f| f.name == name)
+                                {
+                                    if self.frames.len() >= 512 {
+                                        return Err(VMError::CallStackOverflow);
+                                    }
+
+                                    let local_count =
+                                        self.module.functions[target_idx].local_count as usize;
+                                    let bp = self.stack.len();
+                                    for arg in args {
+                                        self.stack.push(arg)?;
+                                    }
+                                    while self.stack.len() < bp + local_count {
+                                        self.stack.push(RuntimeValue::Null)?;
+                                    }
+
+                                    let new_frame = CallFrame::new(target_idx as u32, bp);
+                                    self.frames.push(new_frame);
+                                    self.profiler.record_call();
+                                } else if self.native_bridge.has_function(&name) {
+                                    let ret = self.native_bridge.call(&name, &args)?;
+                                    self.stack.push(ret)?;
+                                } else {
+                                    return Err(VMError::InvalidFunction(0));
+                                }
+                            }
+                            RuntimeValue::Closure {
+                                func_name,
+                                upvalues,
+                            } => {
                                 let target_idx = self
                                     .module
                                     .functions
                                     .iter()
-                                    .position(|f| f.name == name)
+                                    .position(|f| f.name == func_name)
                                     .ok_or(VMError::InvalidFunction(0))?;
 
                                 if self.frames.len() >= 512 {
                                     return Err(VMError::CallStackOverflow);
                                 }
 
+                                let local_count =
+                                    self.module.functions[target_idx].local_count as usize;
                                 let bp = self.stack.len();
                                 for arg in args {
                                     self.stack.push(arg)?;
                                 }
+                                while self.stack.len() < bp + local_count {
+                                    self.stack.push(RuntimeValue::Null)?;
+                                }
 
-                                let new_frame = CallFrame::new(target_idx as u32, bp);
+                                let new_frame =
+                                    CallFrame::with_upvalues(target_idx as u32, bp, upvalues);
                                 self.frames.push(new_frame);
                                 self.profiler.record_call();
                             }
@@ -913,6 +1013,109 @@ impl VM {
                             }
                         }
                         self.stack.push(value)?;
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+
+                Opcode::AllocCell => {
+                    let val = self.stack.pop()?;
+                    self.stack
+                        .push(RuntimeValue::Upvalue(Rc::new(RefCell::new(val))))?;
+                }
+                Opcode::LoadCell => {
+                    let cell = self.stack.pop()?;
+                    match cell {
+                        RuntimeValue::Upvalue(rc) => {
+                            let v = rc.borrow().clone();
+                            self.stack.push(v)?;
+                        }
+                        other => self.stack.push(other)?,
+                    }
+                }
+                Opcode::StoreCell => {
+                    let val = self.stack.pop()?;
+                    let cell = self.stack.pop()?;
+                    match cell {
+                        RuntimeValue::Upvalue(rc) => {
+                            *rc.borrow_mut() = val;
+                        }
+                        _ => {
+                            return Err(VMError::TypeError(
+                                "StoreCell expected Upvalue cell".to_string(),
+                            ))
+                        }
+                    }
+                }
+                Opcode::LoadUpvalue => {
+                    if let Some(Operand::Count(idx)) = inst_operands.first() {
+                        let frame = self.frames.last().ok_or(VMError::StackUnderflow)?;
+                        let cell = frame
+                            .upvalues
+                            .get(*idx as usize)
+                            .ok_or(VMError::StackUnderflow)?;
+                        let v = cell.borrow().clone();
+                        self.stack.push(v)?;
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+                Opcode::StoreUpvalue => {
+                    if let Some(Operand::Count(idx)) = inst_operands.first() {
+                        let val = self.stack.pop()?;
+                        let frame = self.frames.last().ok_or(VMError::StackUnderflow)?;
+                        let cell = frame
+                            .upvalues
+                            .get(*idx as usize)
+                            .ok_or(VMError::StackUnderflow)?;
+                        *cell.borrow_mut() = val;
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+                Opcode::Capture => {
+                    if let Some(Operand::Count(idx)) = inst_operands.first() {
+                        let frame = self.frames.last().ok_or(VMError::StackUnderflow)?;
+                        let cell = frame
+                            .upvalues
+                            .get(*idx as usize)
+                            .ok_or(VMError::StackUnderflow)?
+                            .clone();
+                        self.stack.push(RuntimeValue::Upvalue(cell))?;
+                    } else {
+                        return Err(VMError::InvalidOpcode);
+                    }
+                }
+                Opcode::MakeClosure => {
+                    if let (Some(Operand::ConstantIndex(c_idx)), Some(Operand::Count(cap_count))) =
+                        (inst_operands.first(), inst_operands.get(1))
+                    {
+                        let lit = func
+                            .chunk
+                            .constants
+                            .get(*c_idx)
+                            .ok_or(VMError::InvalidConstant(*c_idx))?;
+                        let func_name = match lit {
+                            LiteralVal::Str(s) => s.clone(),
+                            _ => {
+                                return Err(VMError::TypeError(
+                                    "MakeClosure function name must be String".to_string(),
+                                ))
+                            }
+                        };
+                        let mut upvalues = Vec::with_capacity(*cap_count as usize);
+                        for _ in 0..*cap_count {
+                            let v = self.stack.pop()?;
+                            match v {
+                                RuntimeValue::Upvalue(rc) => upvalues.push(rc),
+                                other => upvalues.push(Rc::new(RefCell::new(other))),
+                            }
+                        }
+                        upvalues.reverse();
+                        self.stack.push(RuntimeValue::Closure {
+                            func_name,
+                            upvalues,
+                        })?;
                     } else {
                         return Err(VMError::InvalidOpcode);
                     }

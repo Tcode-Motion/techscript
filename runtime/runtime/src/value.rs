@@ -85,6 +85,11 @@ pub enum RuntimeValue {
     },
     ModelInstance(Rc<RefCell<ModelInstance>>),
     Function(Rc<dyn Callable>),
+    Closure {
+        func_name: String,
+        upvalues: Vec<Rc<RefCell<RuntimeValue>>>,
+    },
+    Upvalue(Rc<RefCell<RuntimeValue>>),
     DslBlock(Rc<DslBlockValue>),
 }
 
@@ -112,7 +117,8 @@ impl RuntimeValue {
             Self::StructInstance(_) => RuntimeType::Struct,
             Self::EnumVariant { .. } => RuntimeType::Enum,
             Self::ModelInstance(_) => RuntimeType::Model,
-            Self::Function(_) => RuntimeType::Function,
+            Self::Function(_) | Self::Closure { .. } => RuntimeType::Function,
+            Self::Upvalue(cell) => cell.borrow().runtime_type(),
             Self::DslBlock(_) => RuntimeType::DslBlock,
         }
     }
@@ -266,6 +272,17 @@ impl PartialEq for RuntimeValue {
                 m1.borrow().name == m2.borrow().name && m1.borrow().fields == m2.borrow().fields
             }
             (Self::Function(f1), Self::Function(f2)) => Rc::ptr_eq(f1, f2),
+            (
+                Self::Closure {
+                    func_name: fn1,
+                    upvalues: u1,
+                },
+                Self::Closure {
+                    func_name: fn2,
+                    upvalues: u2,
+                },
+            ) => fn1 == fn2 && u1.len() == u2.len() && u1.iter().zip(u2.iter()).all(|(a, b)| Rc::ptr_eq(a, b)),
+            (Self::Upvalue(a), Self::Upvalue(b)) => Rc::ptr_eq(a, b),
             (Self::DslBlock(d1), Self::DslBlock(d2)) => Rc::ptr_eq(d1, d2),
             _ => false,
         }
@@ -303,6 +320,10 @@ impl fmt::Debug for RuntimeValue {
                 m.borrow().fields
             ),
             Self::Function(func) => write!(f, "Function({})", func.name()),
+            Self::Closure { func_name, upvalues } => {
+                write!(f, "Closure({}, {} upvalues)", func_name, upvalues.len())
+            }
+            Self::Upvalue(cell) => write!(f, "Upvalue({:?})", cell.borrow()),
             Self::DslBlock(dsl) => write!(
                 f,
                 "DslBlock({}, {} args, {} props, {} children)",
@@ -373,6 +394,8 @@ impl fmt::Display for RuntimeValue {
             }
             Self::ModelInstance(m) => write!(f, "instance of model {}", m.borrow().name),
             Self::Function(func) => write!(f, "<function {}>", func.name()),
+            Self::Closure { func_name, .. } => write!(f, "<closure {}>", func_name),
+            Self::Upvalue(cell) => write!(f, "{}", cell.borrow()),
             Self::DslBlock(dsl) => write!(f, "<dsl_block {}>", dsl.kind),
         }
     }

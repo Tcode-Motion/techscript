@@ -3,10 +3,10 @@ use crate::instruction::{Op, TerminatorKind};
 use crate::module::{DslBlockIR, Module};
 use crate::types::{BlockId, DslBlockId, IRType, LocalId};
 use crate::value::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use techscript_ast::{
     AssignmentExpr, BinaryExpr, Block, DSLBlock, DSLChild, DSLProperty, Expression, FuncDecl,
-    LiteralVal, ModelDecl, Pattern, Program, Statement, StructDecl, UnaryExpr, VarDecl,
+    LiteralVal, ModelDecl, Parameter, Pattern, Program, Statement, StructDecl, UnaryExpr, VarDecl,
 };
 use techscript_common::Span;
 use techscript_errors::Diagnostic;
@@ -16,6 +16,8 @@ use techscript_errors::Diagnostic;
 pub enum SymbolBinding {
     Local(LocalId, IRType),
     Global(crate::types::GlobalId, IRType),
+    Cell(LocalId, IRType),
+    Upvalue(u32, IRType),
 }
 
 /// The final lowering results containing the IR Module and any diagnostics.
@@ -31,6 +33,10 @@ pub struct LoweringContext {
     break_stack: Vec<BlockId>,
     continue_stack: Vec<BlockId>,
     diagnostics: Vec<Diagnostic>,
+    in_function: bool,
+    func_params: HashMap<String, Vec<techscript_ast::Parameter>>,
+    captured_locals: HashSet<String>,
+    closure_counter: usize,
 }
 
 impl Default for LoweringContext {
@@ -48,6 +54,10 @@ impl LoweringContext {
             break_stack: Vec::new(),
             continue_stack: Vec::new(),
             diagnostics: Vec::new(),
+            in_function: false,
+            func_params: HashMap::new(),
+            captured_locals: HashSet::new(),
+            closure_counter: 0,
         }
     }
 
@@ -57,6 +67,8 @@ impl LoweringContext {
         for stmt in &program.statements {
             match stmt {
                 Statement::FuncDecl(decl) => {
+                    self.func_params
+                        .insert(decl.name.name.clone(), decl.params.clone());
                     let ty = IRType::Any;
                     let global_id = self
                         .builder
@@ -317,19 +329,52 @@ impl LoweringContext {
         self.bind_pattern(&decl.pattern, init_val, ty, decl.span);
     }
 
+    fn bind_local_or_cell(&mut self, name: String, val: Value, ty: IRType, span: Span) {
+        if self.captured_locals.contains(&name) {
+            let cell_local = self.builder.allocate_local(IRType::Any);
+            let cell_val = self
+                .builder
+                .emit_instruction(Op::AllocCell(val), IRType::Any, span);
+            self.builder.emit_effect(
+                Op::Store {
+                    target: Value::Local(cell_local),
+                    value: Value::Temp(cell_val),
+                },
+                span,
+            );
+            self.symbol_map
+                .insert(name, SymbolBinding::Cell(cell_local, ty));
+        } else {
+            let local_id = self.builder.allocate_local(ty.clone());
+            self.builder.emit_effect(
+                Op::Store {
+                    target: Value::Local(local_id),
+                    value: val,
+                },
+                span,
+            );
+            self.symbol_map
+                .insert(name, SymbolBinding::Local(local_id, ty));
+        }
+    }
+
     fn bind_pattern(&mut self, pattern: &Pattern, val: Value, ty: IRType, span: Span) {
         match pattern {
             Pattern::Single(ident) => {
-                let local_id = self.builder.allocate_local(ty.clone());
-                self.builder.emit_effect(
-                    Op::Store {
-                        target: Value::Local(local_id),
-                        value: val,
-                    },
-                    span,
-                );
-                self.symbol_map
-                    .insert(ident.name.clone(), SymbolBinding::Local(local_id, ty));
+                if !self.in_function {
+                    let global_id = self.builder.declare_global(ident.name.clone(), ty.clone());
+                    self.builder.emit_effect(
+                        Op::Store {
+                            target: Value::Global(global_id),
+                            value: val,
+                        },
+                        span,
+                    );
+                    self.symbol_map
+                        .insert(ident.name.clone(), SymbolBinding::Global(global_id, ty));
+                } else {
+                    self.bind_local_or_cell(ident.name.clone(), val, ty, span);
+                }
             }
             Pattern::Tuple(idents) | Pattern::List(idents) => {
                 for (idx, ident) in idents.iter().enumerate() {
@@ -341,18 +386,28 @@ impl LoweringContext {
                         IRType::Any,
                         span,
                     );
-                    let local_id = self.builder.allocate_local(IRType::Any);
-                    self.builder.emit_effect(
-                        Op::Store {
-                            target: Value::Local(local_id),
-                            value: Value::Temp(el_val),
-                        },
-                        span,
-                    );
-                    self.symbol_map.insert(
-                        ident.name.clone(),
-                        SymbolBinding::Local(local_id, IRType::Any),
-                    );
+                    if !self.in_function {
+                        let global_id =
+                            self.builder.declare_global(ident.name.clone(), IRType::Any);
+                        self.builder.emit_effect(
+                            Op::Store {
+                                target: Value::Global(global_id),
+                                value: Value::Temp(el_val),
+                            },
+                            span,
+                        );
+                        self.symbol_map.insert(
+                            ident.name.clone(),
+                            SymbolBinding::Global(global_id, IRType::Any),
+                        );
+                    } else {
+                        self.bind_local_or_cell(
+                            ident.name.clone(),
+                            Value::Temp(el_val),
+                            IRType::Any,
+                            span,
+                        );
+                    }
                 }
             }
             Pattern::Struct(idents) => {
@@ -365,18 +420,28 @@ impl LoweringContext {
                         IRType::Any,
                         span,
                     );
-                    let local_id = self.builder.allocate_local(IRType::Any);
-                    self.builder.emit_effect(
-                        Op::Store {
-                            target: Value::Local(local_id),
-                            value: Value::Temp(field_val),
-                        },
-                        span,
-                    );
-                    self.symbol_map.insert(
-                        ident.name.clone(),
-                        SymbolBinding::Local(local_id, IRType::Any),
-                    );
+                    if !self.in_function {
+                        let global_id =
+                            self.builder.declare_global(ident.name.clone(), IRType::Any);
+                        self.builder.emit_effect(
+                            Op::Store {
+                                target: Value::Global(global_id),
+                                value: Value::Temp(field_val),
+                            },
+                            span,
+                        );
+                        self.symbol_map.insert(
+                            ident.name.clone(),
+                            SymbolBinding::Global(global_id, IRType::Any),
+                        );
+                    } else {
+                        self.bind_local_or_cell(
+                            ident.name.clone(),
+                            Value::Temp(field_val),
+                            IRType::Any,
+                            span,
+                        );
+                    }
                 }
             }
         }
@@ -388,28 +453,159 @@ impl LoweringContext {
         }
     }
 
+    fn lower_closure_body(
+        &mut self,
+        func_name: String,
+        params: &[Parameter],
+        return_type: IRType,
+        body: &Block,
+        span: Span,
+    ) -> Value {
+        let mut free_vars: Vec<String> =
+            collect_free_vars_func(params, body).into_iter().collect();
+        free_vars.sort();
+
+        let mut captures = Vec::new();
+        let mut upvalue_bindings = Vec::new();
+        for name in free_vars {
+            if let Some(binding) = self.symbol_map.get(&name).cloned() {
+                match binding {
+                    SymbolBinding::Cell(cell_local, ty) => {
+                        let idx = captures.len() as u32;
+                        let loaded = self.builder.emit_instruction(
+                            Op::Load(Value::Local(cell_local)),
+                            IRType::Any,
+                            span,
+                        );
+                        captures.push(Value::Temp(loaded));
+                        upvalue_bindings.push((name, idx, ty));
+                    }
+                    SymbolBinding::Upvalue(outer_idx, ty) => {
+                        let idx = captures.len() as u32;
+                        let loaded = self.builder.emit_instruction(
+                            Op::LoadUpvalueCell(outer_idx),
+                            IRType::Any,
+                            span,
+                        );
+                        captures.push(Value::Temp(loaded));
+                        upvalue_bindings.push((name, idx, ty));
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        let saved_builder = self.builder.push_function_context();
+        let saved_symbols = self.symbol_map.clone();
+        let saved_captured = std::mem::take(&mut self.captured_locals);
+        let prev_in_function = self.in_function;
+        self.in_function = true;
+
+        self.builder.start_function(func_name.clone(), return_type);
+        let child_captured = collect_captured_in_block(body);
+        self.captured_locals = child_captured;
+
+        // Bind captured upvalues first
+        for (name, idx, ty) in upvalue_bindings {
+            self.symbol_map.insert(name, SymbolBinding::Upvalue(idx, ty));
+        }
+
+        // Bind parameters (before entry block? add_parameter pushes to func.params; cell wrapping goes in entry block)
+        let mut param_cells = Vec::new();
+        for param in params {
+            let ty = self.map_type_spec(&param.type_ann);
+            let local_id = self
+                .builder
+                .add_parameter(param.name.name.clone(), ty.clone());
+            if self.captured_locals.contains(&param.name.name) {
+                param_cells.push((param.name.name.clone(), local_id, ty));
+            } else {
+                self.symbol_map
+                    .insert(param.name.name.clone(), SymbolBinding::Local(local_id, ty));
+            }
+        }
+
+        let entry = self.builder.new_block("closure_entry".to_string());
+        self.builder.enter_block(entry, "closure_entry".to_string());
+        for (pname, plocal, pty) in param_cells {
+            self.bind_local_or_cell(pname, Value::Local(plocal), pty, span);
+        }
+
+        self.lower_block(body);
+        self.builder
+            .emit_terminator(TerminatorKind::Return(None), span);
+        self.builder.seal_function();
+
+        self.builder.pop_function_context(saved_builder);
+        self.symbol_map = saved_symbols;
+        self.captured_locals = saved_captured;
+        self.in_function = prev_in_function;
+
+        let temp = self.builder.emit_instruction(
+            Op::MakeClosure {
+                func_name,
+                captures,
+            },
+            IRType::Any,
+            span,
+        );
+        Value::Temp(temp)
+    }
+
     fn lower_func_decl(&mut self, decl: &FuncDecl) {
+        if self.in_function {
+            let func_name = format!("{}__{}", decl.name.name, self.closure_counter);
+            self.closure_counter += 1;
+            let ret_ty = self.map_type_spec(&decl.return_type);
+            let closure_val =
+                self.lower_closure_body(func_name, &decl.params, ret_ty, &decl.body, decl.span);
+            self.bind_local_or_cell(
+                decl.name.name.clone(),
+                closure_val,
+                IRType::Any,
+                decl.span,
+            );
+            return;
+        }
+
+        let saved_symbols = self.symbol_map.clone();
+        let saved_captured = std::mem::take(&mut self.captured_locals);
+        let prev_in_function = self.in_function;
+        self.in_function = true;
+        self.captured_locals = collect_captured_in_block(&decl.body);
+
         let ret_ty = self.map_type_spec(&decl.return_type);
         self.builder.start_function(decl.name.name.clone(), ret_ty);
 
-        // Lower parameters
+        let mut param_cells = Vec::new();
         for param in &decl.params {
             let ty = self.map_type_spec(&param.type_ann);
             let local_id = self
                 .builder
                 .add_parameter(param.name.name.clone(), ty.clone());
-            self.symbol_map
-                .insert(param.name.name.clone(), SymbolBinding::Local(local_id, ty));
+            if self.captured_locals.contains(&param.name.name) {
+                param_cells.push((param.name.name.clone(), local_id, ty));
+            } else {
+                self.symbol_map
+                    .insert(param.name.name.clone(), SymbolBinding::Local(local_id, ty));
+            }
         }
 
         let entry = self.builder.new_block("func_entry".to_string());
         self.builder.enter_block(entry, "func_entry".to_string());
+        for (pname, plocal, pty) in param_cells {
+            self.bind_local_or_cell(pname, Value::Local(plocal), pty, decl.span);
+        }
 
         self.lower_block(&decl.body);
 
         self.builder
             .emit_terminator(TerminatorKind::Return(None), decl.span);
         self.builder.seal_function();
+
+        self.symbol_map = saved_symbols;
+        self.captured_locals = saved_captured;
+        self.in_function = prev_in_function;
     }
 
     fn lower_struct_decl(&mut self, decl: &StructDecl) {
@@ -586,6 +782,22 @@ impl LoweringContext {
                             );
                             Value::Temp(temp)
                         }
+                        SymbolBinding::Cell(cell_local, ty) => {
+                            let temp = self.builder.emit_instruction(
+                                Op::LoadCell(Value::Local(*cell_local)),
+                                ty.clone(),
+                                ident.span,
+                            );
+                            Value::Temp(temp)
+                        }
+                        SymbolBinding::Upvalue(idx, ty) => {
+                            let temp = self.builder.emit_instruction(
+                                Op::LoadUpvalue(*idx),
+                                ty.clone(),
+                                ident.span,
+                            );
+                            Value::Temp(temp)
+                        }
                     }
                 } else {
                     let ty = IRType::Any;
@@ -623,6 +835,17 @@ impl LoweringContext {
                 let mut args = Vec::new();
                 for arg in &call.args {
                     args.push(self.lower_expression(arg));
+                }
+                if let Expression::Identifier(ref ident) = *call.callee {
+                    if let Some(params) = self.func_params.get(&ident.name).cloned() {
+                        if args.len() < params.len() {
+                            for param in params.iter().skip(args.len()) {
+                                if let Some(ref default_expr) = param.default {
+                                    args.push(self.lower_expression(default_expr));
+                                }
+                            }
+                        }
+                    }
                 }
                 let temp = self.builder.emit_instruction(
                     Op::Call {
@@ -723,16 +946,15 @@ impl LoweringContext {
                 Value::Temp(temp)
             }
             Expression::Lambda(lambda) => {
-                // Lower lambda as compiler generated function declaration
-                let func_name = format!("lambda_{}", lambda.id.0);
-                self.builder.start_function(func_name, IRType::Any);
-                let entry = self.builder.new_block("lambda_entry".to_string());
-                self.builder.enter_block(entry, "lambda_entry".to_string());
-                self.lower_block(&lambda.body);
-                self.builder
-                    .emit_terminator(TerminatorKind::Return(None), lambda.span);
-                self.builder.seal_function();
-                Value::Null
+                let func_name = format!("lambda_{}_{}", lambda.id.0, self.closure_counter);
+                self.closure_counter += 1;
+                self.lower_closure_body(
+                    func_name,
+                    &lambda.params,
+                    IRType::Any,
+                    &lambda.body,
+                    lambda.span,
+                )
             }
             Expression::FString(fstr) => {
                 let mut parts = Vec::new();
@@ -882,6 +1104,63 @@ impl LoweringContext {
             return Value::Temp(load_res);
         }
 
+        // Short-circuit logical operators
+        if bin.op == "and" || bin.op == "&&" || bin.op == "or" || bin.op == "||" {
+            let is_and = bin.op == "and" || bin.op == "&&";
+            let res_local = self.builder.allocate_local(IRType::Bool);
+            let left = self.lower_expression(&bin.left);
+            self.builder.emit_effect(
+                Op::Store {
+                    target: Value::Local(res_local),
+                    value: left.clone(),
+                },
+                bin.span,
+            );
+
+            let rhs_block = self.builder.new_block("logic_rhs".to_string());
+            let end_block = self.builder.new_block("logic_end".to_string());
+
+            if is_and {
+                self.builder.emit_terminator(
+                    TerminatorKind::ConditionalJump {
+                        cond: left,
+                        then_block: rhs_block,
+                        else_block: end_block,
+                    },
+                    bin.span,
+                );
+            } else {
+                self.builder.emit_terminator(
+                    TerminatorKind::ConditionalJump {
+                        cond: left,
+                        then_block: end_block,
+                        else_block: rhs_block,
+                    },
+                    bin.span,
+                );
+            }
+
+            self.builder.enter_block(rhs_block, "logic_rhs".to_string());
+            let right = self.lower_expression(&bin.right);
+            self.builder.emit_effect(
+                Op::Store {
+                    target: Value::Local(res_local),
+                    value: right,
+                },
+                bin.span,
+            );
+            self.builder
+                .emit_terminator(TerminatorKind::Jump(end_block), bin.span);
+
+            self.builder.enter_block(end_block, "logic_end".to_string());
+            let load_res = self.builder.emit_instruction(
+                Op::Load(Value::Local(res_local)),
+                IRType::Bool,
+                bin.span,
+            );
+            return Value::Temp(load_res);
+        }
+
         // Standard Binary Operations
         let left = self.lower_expression(&bin.left);
         let right = self.lower_expression(&bin.right);
@@ -926,11 +1205,14 @@ impl LoweringContext {
                 let binding = if let Some(binding) = self.symbol_map.get(&ident.name) {
                     binding.clone()
                 } else {
-                    if self.builder.current_function.is_some() {
-                        let local_id = self.builder.allocate_local(IRType::Any);
-                        let b = SymbolBinding::Local(local_id, IRType::Any);
-                        self.symbol_map.insert(ident.name.clone(), b.clone());
-                        b
+                    if self.in_function {
+                        self.bind_local_or_cell(
+                            ident.name.clone(),
+                            value.clone(),
+                            IRType::Any,
+                            assign.span,
+                        );
+                        return value;
                     } else {
                         let global_id =
                             self.builder.declare_global(ident.name.clone(), IRType::Any);
@@ -954,6 +1236,24 @@ impl LoweringContext {
                         self.builder.emit_effect(
                             Op::Store {
                                 target: Value::Global(global_id),
+                                value: value.clone(),
+                            },
+                            assign.span,
+                        );
+                    }
+                    SymbolBinding::Cell(cell_local, _) => {
+                        self.builder.emit_effect(
+                            Op::StoreCell {
+                                cell: Value::Local(cell_local),
+                                value: value.clone(),
+                            },
+                            assign.span,
+                        );
+                    }
+                    SymbolBinding::Upvalue(idx, _) => {
+                        self.builder.emit_effect(
+                            Op::StoreUpvalue {
+                                index: idx,
                                 value: value.clone(),
                             },
                             assign.span,
@@ -1460,5 +1760,262 @@ fn literal_val_to_string(lv: &LiteralVal) -> String {
         LiteralVal::Float(f) => f.to_string(),
         LiteralVal::Bool(b) => b.to_string(),
         LiteralVal::None => "none".to_string(),
+    }
+}
+
+fn collect_pattern_names(pattern: &Pattern, out: &mut HashSet<String>) {
+    match pattern {
+        Pattern::Single(id) => {
+            out.insert(id.name.clone());
+        }
+        Pattern::Tuple(ids) | Pattern::List(ids) | Pattern::Struct(ids) => {
+            for id in ids {
+                out.insert(id.name.clone());
+            }
+        }
+    }
+}
+
+fn collect_captured_in_block(block: &Block) -> HashSet<String> {
+    let mut captured = HashSet::new();
+    for stmt in &block.statements {
+        collect_captured_in_stmt(stmt, &mut captured);
+    }
+    captured
+}
+
+fn collect_captured_in_stmt(stmt: &Statement, captured: &mut HashSet<String>) {
+    match stmt {
+        Statement::FuncDecl(decl) => {
+            captured.extend(collect_free_vars_func(&decl.params, &decl.body));
+        }
+        Statement::VarDecl(decl) => collect_captured_in_expr(&decl.initializer, captured),
+        Statement::ConstDecl(decl) => collect_captured_in_expr(&decl.initializer, captured),
+        Statement::Block(b) => captured.extend(collect_captured_in_block(b)),
+        Statement::Expression(e) => collect_captured_in_expr(&e.expression, captured),
+        Statement::If(i) => {
+            collect_captured_in_expr(&i.condition, captured);
+            captured.extend(collect_captured_in_block(&i.body));
+            for (cond, blk) in &i.else_ifs {
+                collect_captured_in_expr(cond, captured);
+                captured.extend(collect_captured_in_block(blk));
+            }
+            if let Some(ref e) = i.else_body {
+                captured.extend(collect_captured_in_block(e));
+            }
+        }
+        Statement::While(w) => {
+            collect_captured_in_expr(&w.condition, captured);
+            captured.extend(collect_captured_in_block(&w.body));
+        }
+        Statement::For(f) => {
+            collect_captured_in_expr(&f.iterable, captured);
+            captured.extend(collect_captured_in_block(&f.body));
+        }
+        Statement::Repeat(r) => {
+            collect_captured_in_expr(&r.count, captured);
+            captured.extend(collect_captured_in_block(&r.body));
+        }
+        Statement::Return(r) => {
+            if let Some(ref v) = r.value {
+                collect_captured_in_expr(v, captured);
+            }
+        }
+        Statement::Throw(t) => collect_captured_in_expr(&t.value, captured),
+        Statement::Try(t) => {
+            captured.extend(collect_captured_in_block(&t.body));
+            captured.extend(collect_captured_in_block(&t.catch_body));
+        }
+        Statement::Say(s) => collect_captured_in_expr(&s.value, captured),
+        _ => {}
+    }
+}
+
+fn collect_captured_in_expr(expr: &Expression, captured: &mut HashSet<String>) {
+    match expr {
+        Expression::Lambda(lam) => {
+            captured.extend(collect_free_vars_func(&lam.params, &lam.body));
+        }
+        Expression::Binary(b) => {
+            collect_captured_in_expr(&b.left, captured);
+            collect_captured_in_expr(&b.right, captured);
+        }
+        Expression::Unary(u) => collect_captured_in_expr(&u.right, captured),
+        Expression::Call(c) => {
+            collect_captured_in_expr(&c.callee, captured);
+            for a in &c.args {
+                collect_captured_in_expr(a, captured);
+            }
+        }
+        Expression::Assignment(a) => {
+            collect_captured_in_expr(&a.target, captured);
+            collect_captured_in_expr(&a.value, captured);
+        }
+        Expression::Group(g) => collect_captured_in_expr(g, captured),
+        Expression::List(l) => {
+            for i in &l.items {
+                collect_captured_in_expr(i, captured);
+            }
+        }
+        Expression::Map(m) => {
+            for (k, v) in &m.entries {
+                collect_captured_in_expr(k, captured);
+                collect_captured_in_expr(v, captured);
+            }
+        }
+        Expression::Member(m) => collect_captured_in_expr(&m.object, captured),
+        Expression::Index(i) => {
+            collect_captured_in_expr(&i.object, captured);
+            collect_captured_in_expr(&i.index, captured);
+        }
+        Expression::Range(r) => {
+            collect_captured_in_expr(&r.start, captured);
+            collect_captured_in_expr(&r.end, captured);
+        }
+        Expression::FString(f) => {
+            for p in &f.parts {
+                if let techscript_ast::FStringPart::Expr(e) = p {
+                    collect_captured_in_expr(e, captured);
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
+fn collect_free_vars_func(params: &[Parameter], body: &Block) -> HashSet<String> {
+    let mut bound = HashSet::new();
+    for p in params {
+        bound.insert(p.name.name.clone());
+    }
+    let mut free = HashSet::new();
+    collect_free_in_block(body, &mut bound, &mut free);
+    free
+}
+
+fn collect_free_in_block(block: &Block, bound: &mut HashSet<String>, free: &mut HashSet<String>) {
+    for stmt in &block.statements {
+        collect_free_in_stmt(stmt, bound, free);
+    }
+}
+
+fn collect_free_in_stmt(stmt: &Statement, bound: &mut HashSet<String>, free: &mut HashSet<String>) {
+    match stmt {
+        Statement::VarDecl(decl) => {
+            collect_free_in_expr(&decl.initializer, bound, free);
+            collect_pattern_names(&decl.pattern, bound);
+        }
+        Statement::ConstDecl(decl) => {
+            collect_free_in_expr(&decl.initializer, bound, free);
+            collect_pattern_names(&decl.pattern, bound);
+        }
+        Statement::FuncDecl(decl) => {
+            bound.insert(decl.name.name.clone());
+            for v in collect_free_vars_func(&decl.params, &decl.body) {
+                if !bound.contains(&v) {
+                    free.insert(v);
+                }
+            }
+        }
+        Statement::Block(b) => collect_free_in_block(b, bound, free),
+        Statement::Expression(e) => collect_free_in_expr(&e.expression, bound, free),
+        Statement::If(i) => {
+            collect_free_in_expr(&i.condition, bound, free);
+            collect_free_in_block(&i.body, bound, free);
+            for (c, b) in &i.else_ifs {
+                collect_free_in_expr(c, bound, free);
+                collect_free_in_block(b, bound, free);
+            }
+            if let Some(ref e) = i.else_body {
+                collect_free_in_block(e, bound, free);
+            }
+        }
+        Statement::While(w) => {
+            collect_free_in_expr(&w.condition, bound, free);
+            collect_free_in_block(&w.body, bound, free);
+        }
+        Statement::For(f) => {
+            collect_free_in_expr(&f.iterable, bound, free);
+            bound.insert(f.item.name.clone());
+            collect_free_in_block(&f.body, bound, free);
+        }
+        Statement::Repeat(r) => {
+            collect_free_in_expr(&r.count, bound, free);
+            collect_free_in_block(&r.body, bound, free);
+        }
+        Statement::Return(r) => {
+            if let Some(ref v) = r.value {
+                collect_free_in_expr(v, bound, free);
+            }
+        }
+        Statement::Throw(t) => collect_free_in_expr(&t.value, bound, free),
+        Statement::Try(t) => {
+            collect_free_in_block(&t.body, bound, free);
+            bound.insert(t.catch_var.name.clone());
+            collect_free_in_block(&t.catch_body, bound, free);
+        }
+        Statement::Say(s) => collect_free_in_expr(&s.value, bound, free),
+        _ => {}
+    }
+}
+
+fn collect_free_in_expr(expr: &Expression, bound: &mut HashSet<String>, free: &mut HashSet<String>) {
+    match expr {
+        Expression::Identifier(id) => {
+            if !bound.contains(&id.name) {
+                free.insert(id.name.clone());
+            }
+        }
+        Expression::Lambda(lam) => {
+            for v in collect_free_vars_func(&lam.params, &lam.body) {
+                if !bound.contains(&v) {
+                    free.insert(v);
+                }
+            }
+        }
+        Expression::Binary(b) => {
+            collect_free_in_expr(&b.left, bound, free);
+            collect_free_in_expr(&b.right, bound, free);
+        }
+        Expression::Unary(u) => collect_free_in_expr(&u.right, bound, free),
+        Expression::Call(c) => {
+            collect_free_in_expr(&c.callee, bound, free);
+            for a in &c.args {
+                collect_free_in_expr(a, bound, free);
+            }
+        }
+        Expression::Assignment(a) => {
+            collect_free_in_expr(&a.value, bound, free);
+            collect_free_in_expr(&a.target, bound, free);
+        }
+        Expression::Group(g) => collect_free_in_expr(g, bound, free),
+        Expression::List(l) => {
+            for i in &l.items {
+                collect_free_in_expr(i, bound, free);
+            }
+        }
+        Expression::Map(m) => {
+            for (k, v) in &m.entries {
+                collect_free_in_expr(k, bound, free);
+                collect_free_in_expr(v, bound, free);
+            }
+        }
+        Expression::Member(m) => collect_free_in_expr(&m.object, bound, free),
+        Expression::Index(i) => {
+            collect_free_in_expr(&i.object, bound, free);
+            collect_free_in_expr(&i.index, bound, free);
+        }
+        Expression::Range(r) => {
+            collect_free_in_expr(&r.start, bound, free);
+            collect_free_in_expr(&r.end, bound, free);
+        }
+        Expression::FString(f) => {
+            for p in &f.parts {
+                if let techscript_ast::FStringPart::Expr(e) = p {
+                    collect_free_in_expr(e, bound, free);
+                }
+            }
+        }
+        _ => {}
     }
 }

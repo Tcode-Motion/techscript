@@ -17,9 +17,12 @@ pub fn execute(
     let mut resolved_name = name_opt.map(|s| s.to_string());
     let mut resolved_template = template_str.map(|s| s.to_string());
 
-    // Support: techscript new <template> <ProjectName> (e.g. website, fullstack, api, 3d)
+    // Support: techscript new <template> <ProjectName> (e.g. website, fullstack, api, 3d, app)
     if let Some(n) = name_opt {
-        if ProjectTemplate::parse(n).is_some() && second_opt.is_some() {
+        if (ProjectTemplate::parse(n).is_some()
+            || matches!(n.to_lowercase().as_str(), "app" | "appforge" | "mobile"))
+            && second_opt.is_some()
+        {
             resolved_name = second_opt.map(|s| s.to_string());
             resolved_template = Some(n.to_string());
         }
@@ -88,6 +91,13 @@ pub fn execute(
 
     let name = resolved_name.as_ref().unwrap();
     let template_input = resolved_template.as_deref().unwrap_or("console");
+
+    if matches!(
+        template_input.to_lowercase().as_str(),
+        "app" | "appforge" | "mobile"
+    ) {
+        return crate::commands::app::create::execute(name, None, false);
+    }
 
     let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let target_dir = current_dir.join(name);

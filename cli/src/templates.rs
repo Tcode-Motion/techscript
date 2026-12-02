@@ -27,7 +27,7 @@ impl ProjectTemplate {
     pub fn parse(s: &str) -> Option<Self> {
         match s.to_lowercase().as_str() {
             "website" | "webforge" | "site" | "web" => Some(Self::Website),
-            "fullstack" | "full-stack" | "app" => Some(Self::FullStack),
+            "fullstack" | "full-stack" => Some(Self::FullStack),
             "api" | "rest_api" | "rest-api" | "restapi" => Some(Self::Api),
             "3d" | "scene3d" | "scene-3d" | "webgl" => Some(Self::Scene3D),
             "console" => Some(Self::Console),
@@ -298,7 +298,7 @@ impl ProjectTemplate {
 
                 let readme_path = dir.join("README.md");
                 let readme_content = format!(
-                    "# {}\n\nA clean, modern website built with **TechScript & WebForge**.\n\n## Project Structure\n```text\n├── webforge.toml       # Project configuration\n├── app.txs             # Application entry (header, navigation bar, footer)\n├── pages/\n│   ├── home.txs        # Welcome / home page\n│   └── about.txs       # About page\n├── assets/\n│   ├── logo.png        # Brand logo\n│   ├── images/         # Images\n│   └── models/         # 3D models\n└── README.md\n```\n\n## Getting Started\n\nStart live development server:\n```bash\ntsc dev\n```\nVisit `http://localhost:3000` in your browser.\n\n## Production Build\n```bash\ntsc build --target web\n```\n",
+                    "# {}\n\nA website built with **TechScript & WebForge**.\n\n## Project Structure\n```text\n├── webforge.toml       # Project configuration\n├── app.txs             # Application entry (header, navigation bar, footer)\n├── pages/\n│   ├── home.txs        # [Starter Template] Welcome / home page — replace with your own content\n│   └── about.txs       # [Starter Template] About page — replace or remove as needed\n├── assets/\n│   ├── logo.png        # [Template Asset] Default TechScript logo\n│   ├── images/         # Your images\n│   └── models/         # Your 3D models\n└── README.md\n```\n\n> **Note:** `pages/home.txs` and `pages/about.txs` are starter template pages pre-populated by `tsc new website`. Edit or replace them to author your own pages.\n\n## Getting Started\n\nStart live development server:\n```bash\ntsc dev\n```\nVisit `http://localhost:3000` in your browser.\n\n## Production Build\n```bash\ntsc build --release --target web\n```\n",
                     clean_name
                 );
                 std::fs::write(&readme_path, readme_content)?;

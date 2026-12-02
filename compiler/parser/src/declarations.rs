@@ -32,7 +32,7 @@ impl<'a> Parser<'a> {
                 }
                 let mut site_name = "App".to_string();
                 if self.check(TokenKind::Identifier) || self.check(TokenKind::StringLiteral) {
-                    site_name = self.peek().lexeme.clone();
+                    site_name = self.peek().lexeme.trim_matches('"').to_string();
                     self.advance();
                 }
                 self.match_token(TokenKind::Colon);

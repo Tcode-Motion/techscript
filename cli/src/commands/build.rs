@@ -50,7 +50,7 @@ pub fn execute(
         || file_path
             .map(|f| {
                 let p = Path::new(f);
-                p.extension().and_then(|e| e.to_str()) == Some("wtxs")
+                matches!(p.extension().and_then(|e| e.to_str()), Some("wtxs") | Some("tech"))
                     || std::fs::read_to_string(p)
                         .map(|s| s.contains("make a website") || s.contains("site \""))
                         .unwrap_or(false)
@@ -667,10 +667,12 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
         }
     }
 
-    println!(
-        "\n{}",
+    let banner = if is_release {
         "✓ WebForge Production Build Complete!".green().bold()
-    );
+    } else {
+        "✓ WebForge Development Build Complete!".yellow().bold()
+    };
+    println!("\n{}", banner);
     println!(
         "  Mode: {}",
         if is_release {

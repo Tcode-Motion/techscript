@@ -60,6 +60,7 @@ impl StdlibRegistry {
                 name: "std.toml".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -91,6 +92,7 @@ pub fn parse_toml_value(v: toml::Value) -> RuntimeValue {
             RuntimeValue::Map {
                 entries: Rc::new(RefCell::new(entries)),
                 is_const: false,
+                module_name: None,
             }
         }
         toml::Value::Datetime(dt) => RuntimeValue::Str(dt.to_string()),

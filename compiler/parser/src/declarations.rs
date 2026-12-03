@@ -32,7 +32,7 @@ impl<'a> Parser<'a> {
                 }
                 let mut site_name = "App".to_string();
                 if self.check(TokenKind::Identifier) || self.check(TokenKind::StringLiteral) {
-                    site_name = self.peek().lexeme.clone();
+                    site_name = self.peek().lexeme.trim_matches('"').to_string();
                     self.advance();
                 }
                 self.match_token(TokenKind::Colon);
@@ -181,6 +181,7 @@ impl<'a> Parser<'a> {
         }
 
         let kw = self.peek().kind;
+        let kw_lexeme = self.peek().lexeme.clone();
         if kw == TokenKind::Build {
             reporter.report(techscript_errors::Diagnostic::new(
                 techscript_errors::DiagnosticLevel::Warning,
@@ -257,6 +258,24 @@ impl<'a> Parser<'a> {
         let mut return_type = None;
         if self.match_token(TokenKind::Arrow) {
             return_type = Some(self.parse_type_spec(reporter)?);
+        }
+
+        if kw_lexeme == "do" && self.check(TokenKind::Colon) {
+            let colon_span = self.peek().span;
+            reporter.report(
+                techscript_errors::Diagnostic::new(
+                    techscript_errors::DiagnosticLevel::Error,
+                    ErrorCode::E0100,
+                    "Invalid hybrid syntax: 'do' cannot be combined with a ':' block."
+                        .to_string(),
+                    colon_span,
+                )
+                .with_help(
+                    "Use 'to name(params):' (or 'async to name(params):') for colon-indented blocks, or 'do name(params) ... end'."
+                        .to_string(),
+                ),
+            );
+            return Err(());
         }
 
         self.match_token(TokenKind::Colon);

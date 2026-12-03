@@ -14,15 +14,7 @@ fn process_run(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Process) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Process capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_process()?;
     let cmd = args[0].try_into_string()?;
     if cmd.contains("..") || cmd.contains('\0') {
         return Err(RuntimeError::new(
@@ -80,6 +72,7 @@ fn process_run(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(res_map)),
         is_const: false,
+                module_name: None,
     })
 }
 
@@ -87,15 +80,7 @@ fn process_spawn(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Process) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Process capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_process()?;
     let cmd = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -212,6 +197,7 @@ impl StdlibRegistry {
                 name: "std.process".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Process],
             },
         );

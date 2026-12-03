@@ -56,14 +56,16 @@ impl Callable for BridgedFunction {
         ctx: &mut techscript_runtime::RuntimeContext,
         args: Vec<RuntimeValue>,
     ) -> Result<RuntimeValue, RuntimeError> {
+        if ctx.recursion_depth >= ctx.config.max_recursion_depth {
+            return Err(RuntimeError::new(
+                techscript_runtime::RuntimeErrorKind::StackOverflow,
+                None,
+                None,
+            ));
+        }
         // Construct a temporary interpreter sharing the caller config and global env
         let mut interpreter = Interpreter {
-            ctx: techscript_runtime::RuntimeContext {
-                config: ctx.config.clone(),
-                global_env: Rc::clone(&ctx.global_env),
-                registry: techscript_runtime::NativeRegistry::new(),
-                resources: Rc::clone(&ctx.resources),
-            },
+            ctx: ctx.clone_for_subcall(),
             env: Rc::clone(&self.user_func.closure),
             call_stack: Vec::new(),
             main_invoked: false,

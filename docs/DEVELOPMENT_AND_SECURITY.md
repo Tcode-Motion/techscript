@@ -129,3 +129,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 2. Implement functions adhering to the `StdFnCallback` signature.
 3. Register the module in `stdlib/src/lib.rs` under `StdlibRegistry::register_all()`.
 4. Expose documentation in `docs/TECHSCRIPT_LANGUAGE_REFERENCE.md`.
+
+
+---
+
+## Capability Sandboxing (v2.2.0 — Option B)
+
+- **Projects (`techscript.toml` / `webforge.toml` / `appforge.toml`)**: Follow manifest `capabilities = [...]` declarations, with `FileSystem` confined to the canonicalized project root.
+- **Standalone Scripts (no manifest)**: Default to **read-only `FileSystem` confined to the script's own canonicalized directory** (`..` and symlinks are resolved via the nearest existing ancestor). Writes (including SQLite database files), `Network`, `Environment`, and `Process` are denied by default.
+- **Per-Run Grants**: Pass `--allow-read[=PATH]`, `--allow-write[=PATH]`, `--allow-net`, `--allow-env`, `--allow-run`, or `--allow-all` to `tsc run` for single-run permission grants (never persisted).
+- **CLI Arguments**: `env.args` is always readable without an `Environment` grant.

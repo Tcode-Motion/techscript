@@ -195,12 +195,59 @@ impl StdlibRegistry {
             }),
         );
 
+        exports.insert(
+            "max".to_string(),
+            Rc::new(StdFunction {
+                name: "max".to_string(),
+                arity: 2,
+                callback: |_ctx, args| match (&args[0], &args[1]) {
+                    (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                        Ok(RuntimeValue::Int((*a).max(*b)))
+                    }
+                    _ => {
+                        let a = args[0].try_into_float()?;
+                        let b = args[1].try_into_float()?;
+                        Ok(RuntimeValue::Float(a.max(b)))
+                    }
+                },
+            }),
+        );
+
+        exports.insert(
+            "min".to_string(),
+            Rc::new(StdFunction {
+                name: "min".to_string(),
+                arity: 2,
+                callback: |_ctx, args| match (&args[0], &args[1]) {
+                    (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                        Ok(RuntimeValue::Int((*a).min(*b)))
+                    }
+                    _ => {
+                        let a = args[0].try_into_float()?;
+                        let b = args[1].try_into_float()?;
+                        Ok(RuntimeValue::Float(a.min(b)))
+                    }
+                },
+            }),
+        );
+
+        let mut constants = HashMap::new();
+        constants.insert(
+            "pi".to_string(),
+            RuntimeValue::Float(std::f64::consts::PI),
+        );
+        constants.insert(
+            "e".to_string(),
+            RuntimeValue::Float(std::f64::consts::E),
+        );
+
         self.register_module(
             "std.math",
             StdlibModule {
                 name: "std.math".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants,
                 required_capabilities: Vec::new(),
             },
         );

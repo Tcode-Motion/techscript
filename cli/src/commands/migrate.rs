@@ -175,8 +175,6 @@ pub fn migrate_source(source: &str) -> String {
                     | techscript_errors::ErrorCode::TSW1004
                     | techscript_errors::ErrorCode::TSW1005
                     | techscript_errors::ErrorCode::TSW1006
-                    | techscript_errors::ErrorCode::TSW1007
-                    | techscript_errors::ErrorCode::TSW1008
             )
         })
         .collect();

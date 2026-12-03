@@ -40,7 +40,8 @@ impl BytecodeLowerer {
         bc_module.exports = module.exports.clone();
 
         for func in &module.functions {
-            let lowerer = BytecodeLowerer::new(func.name.clone(), func.params.len() as u32);
+            let mut lowerer = BytecodeLowerer::new(func.name.clone(), func.params.len() as u32);
+            lowerer.builder.min_arity = func.min_arity;
             let bc_func = lowerer.lower_function(func);
             bc_module.functions.push(bc_func);
         }
@@ -129,6 +130,17 @@ impl BytecodeLowerer {
                     TerminatorKind::Return(val) => {
                         if let Some(ref v) = val {
                             self.emit_load(v, term.span);
+                        } else {
+                            let const_idx = self
+                                .builder
+                                .constants
+                                .add(techscript_ast::LiteralVal::None);
+                            self.builder.emit(
+                                Opcode::LoadConst,
+                                vec![Operand::ConstantIndex(const_idx)],
+                                term.span,
+                                techscript_ir::types::InstructionId(9999),
+                            );
                         }
                         self.builder.emit(
                             Opcode::Return,
@@ -199,6 +211,9 @@ impl BytecodeLowerer {
                     techscript_syntax::TokenKind::Minus => Opcode::Sub,
                     techscript_syntax::TokenKind::Star => Opcode::Mul,
                     techscript_syntax::TokenKind::Slash => Opcode::Div,
+                    techscript_syntax::TokenKind::DoubleSlash => Opcode::IntDiv,
+                    techscript_syntax::TokenKind::Percent => Opcode::Mod,
+                    techscript_syntax::TokenKind::DoubleStar => Opcode::Pow,
                     techscript_syntax::TokenKind::Or => Opcode::Or,
                     techscript_syntax::TokenKind::And => Opcode::And,
                     _ => Opcode::Add,
@@ -244,7 +259,12 @@ impl BytecodeLowerer {
                     inst.span,
                     inst.id,
                 );
-                self.store_result(inst);
+                if inst.result.is_some() {
+                    self.store_result(inst);
+                } else {
+                    self.builder
+                        .emit(Opcode::Pop, Vec::new(), inst.span, inst.id);
+                }
             }
             Op::IndexLoad { base, index } => {
                 self.emit_load(base, inst.span);
@@ -259,6 +279,8 @@ impl BytecodeLowerer {
                 self.emit_load(value, inst.span);
                 self.builder
                     .emit(Opcode::IndexStore, Vec::new(), inst.span, inst.id);
+                self.builder
+                    .emit(Opcode::Pop, Vec::new(), inst.span, inst.id);
             }
             Op::FieldLoad { base, field } => {
                 self.emit_load(base, inst.span);
@@ -287,6 +309,8 @@ impl BytecodeLowerer {
                     inst.span,
                     inst.id,
                 );
+                self.builder
+                    .emit(Opcode::Pop, Vec::new(), inst.span, inst.id);
             }
             Op::MakeList(elems) => {
                 for elem in elems {
@@ -324,6 +348,73 @@ impl BytecodeLowerer {
             Op::EndTry => {
                 self.builder
                     .emit(Opcode::EndTry, Vec::new(), inst.span, inst.id);
+            }
+            Op::AllocCell(val) => {
+                self.emit_load(val, inst.span);
+                self.builder
+                    .emit(Opcode::AllocCell, Vec::new(), inst.span, inst.id);
+                self.store_result(inst);
+            }
+            Op::LoadCell(cell) => {
+                self.emit_load(cell, inst.span);
+                self.builder
+                    .emit(Opcode::LoadCell, Vec::new(), inst.span, inst.id);
+                self.store_result(inst);
+            }
+            Op::StoreCell { cell, value } => {
+                self.emit_load(cell, inst.span);
+                self.emit_load(value, inst.span);
+                self.builder
+                    .emit(Opcode::StoreCell, Vec::new(), inst.span, inst.id);
+            }
+            Op::LoadUpvalue(idx) => {
+                self.builder.emit(
+                    Opcode::LoadUpvalue,
+                    vec![Operand::Count(*idx)],
+                    inst.span,
+                    inst.id,
+                );
+                self.store_result(inst);
+            }
+            Op::StoreUpvalue { index, value } => {
+                self.emit_load(value, inst.span);
+                self.builder.emit(
+                    Opcode::StoreUpvalue,
+                    vec![Operand::Count(*index)],
+                    inst.span,
+                    inst.id,
+                );
+            }
+            Op::LoadUpvalueCell(idx) => {
+                self.builder.emit(
+                    Opcode::Capture,
+                    vec![Operand::Count(*idx)],
+                    inst.span,
+                    inst.id,
+                );
+                self.store_result(inst);
+            }
+            Op::MakeClosure {
+                func_name,
+                captures,
+            } => {
+                for cap in captures {
+                    self.emit_load(cap, inst.span);
+                }
+                let fn_const = self
+                    .builder
+                    .constants
+                    .add(techscript_ast::LiteralVal::Str(func_name.clone()));
+                self.builder.emit(
+                    Opcode::MakeClosure,
+                    vec![
+                        Operand::ConstantIndex(fn_const),
+                        Operand::Count(captures.len() as u32),
+                    ],
+                    inst.span,
+                    inst.id,
+                );
+                self.store_result(inst);
             }
             _ => {
                 // Default NoOp for unimplemented placeholders

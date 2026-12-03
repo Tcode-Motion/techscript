@@ -110,6 +110,7 @@ impl StdlibRegistry {
                 name: "std.notification".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Process],
             },
         );
@@ -161,6 +162,10 @@ mod tests {
             max_recursion_depth: 1000,
             enable_assertions: true,
             capabilities: caps,
+            policy: None,
+            script_args: None,
+        max_steps: None,
+        output_buffer: None,
         });
 
         // Test alert with quotes and special characters to ensure escaping/encoding safety
@@ -189,6 +194,10 @@ mod tests {
             max_recursion_depth: 1000,
             enable_assertions: true,
             capabilities: HashSet::new(), // Deny all capabilities including Process
+            policy: None,
+            script_args: None,
+        max_steps: None,
+        output_buffer: None,
         });
 
         let result = alert.call(&mut ctx, vec![RuntimeValue::Str("Test alert".to_string())]);

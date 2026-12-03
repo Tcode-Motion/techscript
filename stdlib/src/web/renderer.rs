@@ -1872,12 +1872,12 @@ pub fn render_complete_document(
         if let RuntimeValue::DslBlock(dsl) = b {
             if dsl.kind == "website" {
                 if let Some(t) = dsl.args.first() {
-                    doc_title = t.to_string();
+                    doc_title = t.to_string().trim_matches('"').to_string();
                 }
                 for p in &dsl.properties {
                     if p.name == "title" {
                         if let Some(ref v) = p.value {
-                            doc_title = v.to_string();
+                            doc_title = v.to_string().trim_matches('"').to_string();
                         }
                     }
                 }

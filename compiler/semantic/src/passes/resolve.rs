@@ -218,8 +218,7 @@ impl ResolveSymbols {
         match resolver.resolve(&path_strs) {
             Ok(_) => {
                 if let Some(symbols) = &stmt.symbols {
-                    if stmt.path.len() > 1
-                        && symbols.len() == 1
+                    if symbols.len() == 1
                         && !symbols[0].name.contains(':')
                         && symbols[0].name != "*"
                     {
@@ -280,14 +279,16 @@ impl ResolveSymbols {
                     }
                 } else {
                     let root_name = stmt.path[0].name.clone();
-                    let symbol = Symbol::new(
-                        root_name.clone(),
-                        false,
-                        true,
-                        false,
-                        context.interner.any(),
-                    );
-                    context.symbol_table.register(root_name, symbol);
+                    if context.symbol_table.lookup(&root_name).is_none() {
+                        let symbol = Symbol::new(
+                            root_name.clone(),
+                            false,
+                            true,
+                            false,
+                            context.interner.any(),
+                        );
+                        context.symbol_table.register(root_name, symbol);
+                    }
                 }
             }
             Err(e) => {
@@ -864,6 +865,11 @@ fn levenshtein_distance(s1: &str, s2: &str) -> usize {
 }
 
 fn find_suggestion(name: &str, context: &SemanticContext) -> Option<String> {
+    match name {
+        "len" => return Some("length".to_string()),
+        "print" | "println" => return Some("say".to_string()),
+        _ => {}
+    }
     let mut best_dist = 3;
     let mut suggestion = None;
 

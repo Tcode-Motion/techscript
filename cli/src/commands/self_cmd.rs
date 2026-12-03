@@ -36,8 +36,8 @@ pub fn execute(subcommand_str: Option<&str>) -> ExitCode {
             // Perform actual HTTP version check (gracefully fall back to local up-to-date message if offline)
             let check_url = "https://registry.techscript.org/api/v1/toolchain/latest";
             match ureq::get(check_url).call() {
-                Ok(resp) => {
-                    if let Ok(resp_str) = resp.into_string() {
+                Ok(mut resp) => {
+                    if let Ok(resp_str) = resp.body_mut().read_to_string() {
                         if let Ok(info) = serde_json::from_str::<VersionCheckResponse>(&resp_str) {
                             let remote_ver = info.version;
                             println!("Remote Toolchain version: v{}", remote_ver);

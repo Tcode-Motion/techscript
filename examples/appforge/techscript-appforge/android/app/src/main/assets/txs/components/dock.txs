@@ -26,7 +26,7 @@ end
 
 do select_dock_item(dock, index)
     when index >= 0
-        when index < len(dock.items)
+        when index < length(dock.items)
             dock["active_index"] = index
             item = dock.items[index]
             say $"Selected Dock Item: {item.label} ({item.route})"
@@ -35,5 +35,5 @@ do select_dock_item(dock, index)
 end
 
 app_dock = create_dock()
-say $"Dock initialized with {len(app_dock.items)} items."
+say $"Dock initialized with {length(app_dock.items)} items."
 select_dock_item(app_dock, 1)

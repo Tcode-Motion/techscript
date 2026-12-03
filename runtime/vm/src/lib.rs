@@ -12,6 +12,7 @@ pub mod gc;
 pub mod heap;
 pub mod native;
 pub mod stack;
+pub mod value;
 pub mod vm;
 
 pub use bytecode_loader::BytecodeLoader;
@@ -31,4 +32,23 @@ pub fn run(
 ) -> Result<techscript_runtime::RuntimeValue, VMError> {
     let mut vm = VM::new(module);
     vm.run()
+}
+
+/// Executes compiled bytecode module and returns any error paired with its source span.
+pub fn run_with_span(
+    module: techscript_bytecode::BytecodeModule,
+) -> Result<techscript_runtime::RuntimeValue, (VMError, Option<techscript_common::Span>)> {
+    run_with_config_and_span(module, techscript_runtime::context::RuntimeConfig::default())
+}
+
+/// Executes compiled bytecode module with explicit runtime config and returns any error paired with its source span.
+pub fn run_with_config_and_span(
+    module: techscript_bytecode::BytecodeModule,
+    config: techscript_runtime::context::RuntimeConfig,
+) -> Result<techscript_runtime::RuntimeValue, (VMError, Option<techscript_common::Span>)> {
+    let mut vm = VM::with_config(module, config);
+    match vm.run() {
+        Ok(val) => Ok(val),
+        Err(err) => Err((err, vm.last_error_span)),
+    }
 }

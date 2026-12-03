@@ -262,6 +262,7 @@ impl StdlibRegistry {
                 name: "std.web".to_string(),
                 version: "2.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Network],
             },
         );

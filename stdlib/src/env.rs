@@ -12,15 +12,7 @@ pub fn env_get(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let key = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -42,15 +34,7 @@ pub fn env_set(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let key = match &args[0] {
         RuntimeValue::Str(s) => s.clone(),
         _ => {
@@ -85,15 +69,7 @@ pub fn env_all(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let mut entries = indexmap::IndexMap::new();
     for (k, v) in std::env::vars() {
         entries.insert(k, RuntimeValue::Str(v));
@@ -101,6 +77,7 @@ pub fn env_all(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(entries)),
         is_const: true,
+                module_name: None,
     })
 }
 
@@ -108,16 +85,12 @@ pub fn env_args(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
-    let r_args: Vec<RuntimeValue> = std::env::args().map(RuntimeValue::Str).collect();
+    let r_args: Vec<RuntimeValue> = ctx
+        .script_args
+        .iter()
+        .cloned()
+        .map(RuntimeValue::Str)
+        .collect();
     Ok(RuntimeValue::List {
         items: Rc::new(RefCell::new(r_args)),
         is_const: false,
@@ -128,15 +101,7 @@ pub fn env_current_dir(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::Environment) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: Environment capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
+    ctx.config.check_env()?;
     let p = std::env::current_dir()
         .unwrap_or_default()
         .to_string_lossy()
@@ -200,6 +165,7 @@ impl StdlibRegistry {
                 name: "std.env".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Environment],
             },
         );

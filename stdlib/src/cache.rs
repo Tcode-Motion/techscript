@@ -3,11 +3,16 @@ use indexmap::IndexMap;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
-use techscript_runtime::{error::RuntimeError, value::RuntimeValue};
+use techscript_runtime::{
+    error::RuntimeError,
+    value::{RuntimeValue, SharedValue},
+};
 
-thread_local! {
-    static CACHE: RefCell<IndexMap<String, (RuntimeValue, Instant, u64)>> = RefCell::new(IndexMap::new());
+fn global_cache() -> &'static Mutex<IndexMap<String, (SharedValue, Instant, u64)>> {
+    static CACHE: OnceLock<Mutex<IndexMap<String, (SharedValue, Instant, u64)>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(IndexMap::new()))
 }
 
 impl StdlibRegistry {
@@ -22,8 +27,11 @@ impl StdlibRegistry {
                 arity: 2,
                 callback: |_ctx, args| {
                     let key = args[0].to_string();
-                    let val = args[1].clone();
-                    CACHE.with(|c| c.borrow_mut().insert(key, (val, Instant::now(), 0)));
+                    let val = SharedValue::from_runtime(&args[1])?;
+                    global_cache()
+                        .lock()
+                        .unwrap()
+                        .insert(key, (val, Instant::now(), 0));
                     Ok(RuntimeValue::Null)
                 },
             }),
@@ -36,9 +44,12 @@ impl StdlibRegistry {
                 arity: 3,
                 callback: |_ctx, args| {
                     let key = args[0].to_string();
-                    let val = args[1].clone();
+                    let val = SharedValue::from_runtime(&args[1])?;
                     let ttl = args[2].try_into_int().unwrap_or(0) as u64;
-                    CACHE.with(|c| c.borrow_mut().insert(key, (val, Instant::now(), ttl)));
+                    global_cache()
+                        .lock()
+                        .unwrap()
+                        .insert(key, (val, Instant::now(), ttl));
                     Ok(RuntimeValue::Null)
                 },
             }),
@@ -51,19 +62,16 @@ impl StdlibRegistry {
                 arity: 1,
                 callback: |_ctx, args| {
                     let key = args[0].to_string();
-                    let result = CACHE.with(|c| {
-                        let mut cache = c.borrow_mut();
-                        if let Some((val, time, ttl)) = cache.get(&key) {
-                            if *ttl > 0 && time.elapsed().as_secs() > *ttl {
-                                cache.shift_remove(&key);
-                                return RuntimeValue::Null;
-                            }
-                            val.clone()
-                        } else {
-                            RuntimeValue::Null
+                    let mut cache = global_cache().lock().unwrap();
+                    if let Some((val, time, ttl)) = cache.get(&key) {
+                        if *ttl > 0 && time.elapsed().as_secs() > *ttl {
+                            cache.shift_remove(&key);
+                            return Ok(RuntimeValue::Null);
                         }
-                    });
-                    Ok(result)
+                        Ok(val.into_runtime())
+                    } else {
+                        Ok(RuntimeValue::Null)
+                    }
                 },
             }),
         );
@@ -75,9 +83,7 @@ impl StdlibRegistry {
                 arity: 1,
                 callback: |_ctx, args| {
                     let key = args[0].to_string();
-                    CACHE.with(|c| {
-                        c.borrow_mut().shift_remove(&key);
-                    });
+                    global_cache().lock().unwrap().shift_remove(&key);
                     Ok(RuntimeValue::Null)
                 },
             }),
@@ -89,7 +95,7 @@ impl StdlibRegistry {
                 name: "clear".to_string(),
                 arity: 0,
                 callback: |_ctx, _args| {
-                    CACHE.with(|c| c.borrow_mut().clear());
+                    global_cache().lock().unwrap().clear();
                     Ok(RuntimeValue::Null)
                 },
             }),
@@ -101,6 +107,7 @@ impl StdlibRegistry {
                 name: "std.cache".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

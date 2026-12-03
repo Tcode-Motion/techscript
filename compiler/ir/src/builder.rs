@@ -10,6 +10,13 @@ use std::collections::HashMap;
 use techscript_ast::LiteralVal;
 use techscript_common::Span;
 
+/// Saved builder state for pausing an enclosing function while lowering a nested function/lambda.
+pub struct FunctionBuilderState {
+    pub function: Option<Function>,
+    pub current_block: Option<BasicBlock>,
+    pub blocks_in_progress: Vec<BasicBlock>,
+}
+
 /// Helper builder to construct an intermediate representation (IR) program module.
 pub struct IRBuilder {
     value_counter: u32,
@@ -120,6 +127,22 @@ impl IRBuilder {
         self.exports.push(name);
     }
 
+    /// Pauses building the current function without sealing it, returning its state.
+    pub fn push_function_context(&mut self) -> FunctionBuilderState {
+        FunctionBuilderState {
+            function: self.current_function.take(),
+            current_block: self.current_block.take(),
+            blocks_in_progress: std::mem::take(&mut self.blocks_in_progress),
+        }
+    }
+
+    /// Resumes building a previously paused function.
+    pub fn pop_function_context(&mut self, state: FunctionBuilderState) {
+        self.current_function = state.function;
+        self.current_block = state.current_block;
+        self.blocks_in_progress = state.blocks_in_progress;
+    }
+
     /// Starts building a new function.
     pub fn start_function(&mut self, name: String, return_type: IRType) -> FunctionId {
         let id = FunctionId(self.func_counter);
@@ -141,6 +164,13 @@ impl IRBuilder {
             func.local_types.insert(local_id, ty);
         }
         local_id
+    }
+
+    /// Sets the minimum required argument count for the current function.
+    pub fn set_min_arity(&mut self, min_arity: u32) {
+        if let Some(ref mut func) = self.current_function {
+            func.min_arity = min_arity;
+        }
     }
 
     /// Allocates local variable storage in the current function.

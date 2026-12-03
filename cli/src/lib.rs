@@ -102,6 +102,46 @@ pub enum Commands {
         /// Flag to indicate double-click execution from file manager
         #[arg(long = "double-click")]
         double_click: bool,
+
+        /// Allow unrestricted FileSystem read access
+        #[arg(long = "allow-read")]
+        allow_read: bool,
+
+        /// Allow FileSystem read access confined to a specific path
+        #[arg(long = "allow-read-path", value_name = "PATH")]
+        allow_read_path: Option<String>,
+
+        /// Allow unrestricted FileSystem write access
+        #[arg(long = "allow-write")]
+        allow_write: bool,
+
+        /// Allow FileSystem write access confined to a specific path
+        #[arg(long = "allow-write-path", value_name = "PATH")]
+        allow_write_path: Option<String>,
+
+        /// Allow Network access
+        #[arg(long = "allow-net")]
+        allow_net: bool,
+
+        /// Allow Environment variable access
+        #[arg(long = "allow-env")]
+        allow_env: bool,
+
+        /// Allow Process execution
+        #[arg(long = "allow-run")]
+        allow_run: bool,
+
+        /// Grant all capabilities for this run only
+        #[arg(long = "allow-all")]
+        allow_all: bool,
+
+        /// Maximum execution steps before aborting (infinite-loop guard)
+        #[arg(long = "max-steps", value_name = "N")]
+        max_steps: Option<usize>,
+
+        /// Trailing arguments passed to the script (`env.args`)
+        #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
+        args: Vec<String>,
     },
 
     /// Compiles project sources to a bytecode bundle
@@ -146,6 +186,10 @@ pub enum Commands {
     Fmt {
         /// Optional file or directory path (defaults to current directory)
         path: Option<String>,
+
+        /// Check if files are formatted without modifying them (exits non-zero if changes needed)
+        #[arg(long)]
+        check: bool,
     },
 
     /// Lints source files and optionally fixes deprecated keywords
@@ -214,10 +258,14 @@ pub enum Commands {
         target: Option<String>,
     },
 
-    /// Generates documentation from triple-slash (///) comments
+    /// Generates documentation from triple-slash (///) comments or stdlib registry
     Doc {
         /// Optional path to extract docs from
         path: Option<String>,
+
+        /// Generate docs/StdlibReference.md directly from the stdlib registry
+        #[arg(long)]
+        stdlib: bool,
     },
 
     /// Discovers and runs integration tests (*_test.txs)
@@ -326,7 +374,13 @@ pub enum Commands {
     EmitObj { file: String },
 
     /// Runs benchmark suite comparing VM, native, and JIT
-    Benchmark,
+    Benchmark {
+        /// Optional inline TechScript code or file path to benchmark
+        code: Option<String>,
+        /// Number of iterations to execute when benchmarking inline code or a file
+        #[arg(short, long, default_value_t = 1000)]
+        iterations: u64,
+    },
 
     /// Generates shell completion scripts
     Completion {

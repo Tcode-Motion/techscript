@@ -25,7 +25,7 @@ impl CollectDecls {
             Statement::FuncDecl(decl) => {
                 let name = decl.name.name.clone();
                 let is_builtin = [
-                    "len",
+                    "length",
                     "range",
                     "ask",
                     "push",

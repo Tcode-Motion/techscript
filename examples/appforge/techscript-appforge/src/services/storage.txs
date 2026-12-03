@@ -16,9 +16,9 @@ do get_default_workspace()
 end
 
 do save_editor_content(file_path, content)
-    say $"[Storage] Persisted {len(content)} bytes to file: {file_path}"
+    say $"[Storage] Persisted {length(content)} bytes to file: {file_path}"
     send true
 end
 
 ws = get_default_workspace()
-say $"[Storage] Loaded workspace: {ws.active_project} ({len(ws.recent_projects)} recent projects)"
+say $"[Storage] Loaded workspace: {ws.active_project} ({length(ws.recent_projects)} recent projects)"

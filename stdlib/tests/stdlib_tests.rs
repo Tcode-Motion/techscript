@@ -170,6 +170,7 @@ fn test_json_module() {
     let original = RuntimeValue::Map {
         entries: Rc::new(RefCell::new(map)),
         is_const: false,
+                module_name: None,
     };
 
     let serialized = stringify.call(&mut ctx, vec![original]).unwrap();
@@ -204,6 +205,10 @@ fn test_sys_module_sandboxing() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: HashSet::new(), // Deny all capabilities!
+        policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -262,6 +267,10 @@ fn test_sys_module_granted() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -370,7 +379,7 @@ fn test_regex_operations() {
     let regex = registry.get_module("std.regex").unwrap();
     let mut ctx = RuntimeContext::new(RuntimeConfig::default());
 
-    let r_match = regex.exports.get("match").unwrap();
+    let r_match = regex.exports.get("matches").unwrap();
     let r_replace = regex.exports.get("replace").unwrap();
 
     // 1. Regex Match (substring fallback check)
@@ -424,6 +433,10 @@ fn test_web_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let start = web.exports.get("start").unwrap();
@@ -532,6 +545,10 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: HashSet::new(),
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let get = http.exports.get("get").unwrap();
@@ -572,6 +589,10 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let res = get
@@ -638,6 +659,10 @@ fn test_system_diagnostics_and_process_execution() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     // 1. CPU, memory, and disk diagnostics
@@ -764,6 +789,7 @@ fn test_xml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
+                module_name: None,
                 }],
             )
             .unwrap();
@@ -800,6 +826,7 @@ fn test_yaml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
+                module_name: None,
                 }],
             )
             .unwrap();
@@ -836,6 +863,7 @@ fn test_toml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
+                module_name: None,
                 }],
             )
             .unwrap();
@@ -861,6 +889,10 @@ fn test_database_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let connect = db.exports.get("connect").unwrap();
@@ -1296,6 +1328,7 @@ fn test_ai_generate_text() {
             RuntimeValue::Map {
                 entries: Rc::new(RefCell::new(indexmap::IndexMap::new())),
                 is_const: false,
+                module_name: None,
             },
         ],
     );
@@ -1310,6 +1343,7 @@ fn test_ai_generate_text() {
             RuntimeValue::Map {
                 entries: Rc::new(RefCell::new(indexmap::IndexMap::new())),
                 is_const: false,
+                module_name: None,
             },
         ],
     );
@@ -1349,6 +1383,10 @@ fn test_sys_read_file_benchmark() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
+    policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

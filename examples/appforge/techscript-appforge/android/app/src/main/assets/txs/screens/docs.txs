@@ -16,4 +16,4 @@ do get_cli_commands()
 end
 
 commands = get_cli_commands()
-say $"[Docs Screen] Loaded {len(commands)} core CLI commands."
+say $"[Docs Screen] Loaded {length(commands)} core CLI commands."

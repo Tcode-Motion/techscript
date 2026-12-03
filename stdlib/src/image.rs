@@ -13,8 +13,9 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "open".to_string(),
                 arity: 1,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
                     let path = args[0].to_string();
+                    ctx.config.check_read(std::path::Path::new(&path))?;
                     let img = image::open(&path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -33,10 +34,16 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "resize".to_string(),
                 arity: 3,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
                     let path = args[0].to_string();
                     let w = args[1].try_into_int().unwrap_or(0) as u32;
                     let h = args[2].try_into_int().unwrap_or(0) as u32;
+                    let out_path = format!(
+                        "{}_resized.png",
+                        path.trim_end_matches(".png").trim_end_matches(".jpg")
+                    );
+                    ctx.config.check_read(std::path::Path::new(&path))?;
+                    ctx.config.check_write(std::path::Path::new(&out_path))?;
                     let img = image::open(&path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -45,10 +52,6 @@ impl StdlibRegistry {
                         )
                     })?;
                     let resized = img.resize_exact(w, h, image::imageops::FilterType::Lanczos3);
-                    let out_path = format!(
-                        "{}_resized.png",
-                        path.trim_end_matches(".png").trim_end_matches(".jpg")
-                    );
                     resized.save(&out_path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -66,8 +69,14 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "grayscale".to_string(),
                 arity: 1,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
                     let path = args[0].to_string();
+                    let out_path = format!(
+                        "{}_gray.png",
+                        path.trim_end_matches(".png").trim_end_matches(".jpg")
+                    );
+                    ctx.config.check_read(std::path::Path::new(&path))?;
+                    ctx.config.check_write(std::path::Path::new(&out_path))?;
                     let img = image::open(&path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -76,10 +85,6 @@ impl StdlibRegistry {
                         )
                     })?;
                     let gray = img.grayscale();
-                    let out_path = format!(
-                        "{}_gray.png",
-                        path.trim_end_matches(".png").trim_end_matches(".jpg")
-                    );
                     gray.save(&out_path).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(e.to_string()),
@@ -98,6 +103,7 @@ impl StdlibRegistry {
                 name: "std.image".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

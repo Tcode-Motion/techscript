@@ -11,6 +11,26 @@ use techscript_syntax::TokenKind;
 impl<'a> Parser<'a> {
     /// Parse any statement node.
     pub fn parse_statement(&mut self, reporter: &mut DiagnosticReporter) -> ParseResult<Statement> {
+        if self.stmt_depth >= 256 {
+            let span = self.peek().span;
+            reporter.report(techscript_errors::Diagnostic::new(
+                techscript_errors::DiagnosticLevel::Error,
+                ErrorCode::E0100,
+                "Maximum statement/block nesting depth (256) exceeded".to_string(),
+                span,
+            ));
+            return Err(());
+        }
+        self.stmt_depth += 1;
+        let res = self.parse_statement_inner(reporter);
+        self.stmt_depth -= 1;
+        res
+    }
+
+    fn parse_statement_inner(
+        &mut self,
+        reporter: &mut DiagnosticReporter,
+    ) -> ParseResult<Statement> {
         // Clear leading newlines before starting a statement
         while self.match_token(TokenKind::Newline) {}
 
@@ -210,11 +230,15 @@ impl<'a> Parser<'a> {
             )))
         } else if self.check(TokenKind::Identifier)
             && self.peek().lexeme == "show"
-            && self.peek_ahead(1).lexeme == "message"
+            && !self.dsl_keywords.contains(&self.peek_ahead(1).lexeme)
+            && self.peek_ahead(1).lexeme != "3D"
+            && !(self.peek_ahead(1).lexeme == "3" && self.peek_ahead(2).lexeme == "D")
         {
             let start_pos = self.peek().span.start;
             self.advance(); // show
-            self.advance(); // message
+            if self.check(TokenKind::Identifier) && self.peek().lexeme == "message" {
+                self.advance(); // optional 'message'
+            }
             let val = self.parse_expression(techscript_syntax::Precedence::None, reporter)?;
             self.consume_terminator(reporter)?;
             let span = Span::new(start_pos, self.previous().span.end);
@@ -239,6 +263,25 @@ impl<'a> Parser<'a> {
         } else {
             let start_pos = self.peek().span.start;
             let mut expr = self.parse_expression(techscript_syntax::Precedence::None, reporter)?;
+            if let techscript_ast::Expression::Binary(bin) = &expr {
+                if bin.op == "is"
+                    && matches!(
+                        *bin.left,
+                        techscript_ast::Expression::Index(_)
+                            | techscript_ast::Expression::Member(_)
+                    )
+                {
+                    expr = techscript_ast::Expression::Assignment(
+                        techscript_ast::AssignmentExpr::new(
+                            self.next_id(),
+                            bin.left.clone(),
+                            "is".to_string(),
+                            bin.right.clone(),
+                            bin.span,
+                        ),
+                    );
+                }
+            }
             // v1.0.8 permits the readable one-argument call `greet "World"`.
             if matches!(expr, techscript_ast::Expression::Identifier(_))
                 && matches!(
@@ -601,6 +644,12 @@ impl<'a> Parser<'a> {
         while self.match_token(TokenKind::Dot) {
             path.push(self.parse_identifier(reporter)?);
         }
+        let mut symbols = None;
+        if self.check(TokenKind::Identifier) && self.peek().lexeme == "as" {
+            self.advance(); // consume 'as'
+            let alias = self.parse_identifier(reporter)?;
+            symbols = Some(vec![alias]);
+        }
         self.consume_terminator(reporter)?;
 
         // Register DSL keywords from the imported module
@@ -612,7 +661,7 @@ impl<'a> Parser<'a> {
         self.register_dsl_keywords(&module_name);
 
         let span = Span::new(start_pos, self.previous().span.end);
-        Ok(ImportStmt::new(self.next_id(), path, None, span))
+        Ok(ImportStmt::new(self.next_id(), path, symbols, span))
     }
 
     /// Parse a declarative DSL block: `keyword [args...]` newline `[body...]` `end`

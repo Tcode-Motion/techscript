@@ -60,6 +60,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(std::cell::RefCell::new(mem_map)),
                         is_const: false,
+                module_name: None,
                     })
                 },
             }),
@@ -84,6 +85,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(std::cell::RefCell::new(disk_map)),
                         is_const: false,
+                module_name: None,
                     })
                 },
             }),
@@ -95,6 +97,7 @@ impl StdlibRegistry {
                 name: "std.system".to_string(),
                 version: "1.0.0".to_string(),
                 exports: exports.clone(),
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -105,6 +108,7 @@ impl StdlibRegistry {
                 name: "std.sys".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

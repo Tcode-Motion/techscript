@@ -8,7 +8,8 @@ fn fn_run() -> StdFunction {
     StdFunction {
         name: "run".to_string(),
         arity: 1,
-        callback: |_ctx, args| {
+        callback: |ctx, args| {
+            ctx.config.check_process()?;
             let _task = args[0].to_string();
             thread::spawn(move || {});
             Ok(RuntimeValue::Null)
@@ -58,6 +59,7 @@ impl StdlibRegistry {
                 name: "std.parallel".to_string(),
                 version: "1.0.0".to_string(),
                 exports: create_parallel_exports(),
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

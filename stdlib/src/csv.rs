@@ -10,8 +10,10 @@ impl StdlibRegistry {
             HashMap::new();
 
         exports.insert("parse".to_string(), csv_parse_fn());
+        exports.insert("decode".to_string(), csv_parse_fn());
 
         exports.insert("stringify".to_string(), csv_stringify_fn());
+        exports.insert("encode".to_string(), csv_stringify_fn());
 
         self.register_module(
             "std.csv",
@@ -19,6 +21,7 @@ impl StdlibRegistry {
                 name: "std.csv".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

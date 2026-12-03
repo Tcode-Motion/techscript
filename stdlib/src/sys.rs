@@ -26,7 +26,6 @@ fn sys_read_file(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    check_fs_capability(ctx)?;
     let path_buf;
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.as_str(),
@@ -35,6 +34,7 @@ fn sys_read_file(
             &path_buf
         }
     };
+    ctx.config.check_read(std::path::Path::new(path))?;
     let content = std::fs::read_to_string(path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("IO error: {}", e)),
@@ -49,7 +49,6 @@ fn sys_write_file(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    check_fs_capability(ctx)?;
     let path_buf;
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.as_str(),
@@ -58,6 +57,7 @@ fn sys_write_file(
             &path_buf
         }
     };
+    ctx.config.check_write(std::path::Path::new(path))?;
     let content_buf;
     let content = match &args[1] {
         RuntimeValue::Str(s) => s.as_str(),
@@ -80,7 +80,6 @@ fn sys_exists(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    check_fs_capability(ctx)?;
     let path_buf;
     let path = match &args[0] {
         RuntimeValue::Str(s) => s.as_str(),
@@ -89,6 +88,7 @@ fn sys_exists(
             &path_buf
         }
     };
+    ctx.config.check_read(std::path::Path::new(path))?;
     Ok(RuntimeValue::Bool(std::path::Path::new(path).exists()))
 }
 
@@ -155,6 +155,7 @@ impl StdlibRegistry {
                 name: "std.fs".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::FileSystem],
             },
         );
@@ -187,6 +188,7 @@ impl StdlibRegistry {
                 name: "std.time".to_string(),
                 version: "1.0.0".to_string(),
                 exports: time_exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

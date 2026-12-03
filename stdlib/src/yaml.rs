@@ -33,6 +33,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(map)),
                         is_const: false,
+                module_name: None,
                     })
                 },
             }),
@@ -62,6 +63,7 @@ impl StdlibRegistry {
                 name: "std.yaml".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -134,6 +136,7 @@ mod tests {
         let input_map = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(map)),
             is_const: false,
+                module_name: None,
         };
 
         let result = stringify_fn.call(&mut ctx, vec![input_map]).unwrap();

@@ -14,6 +14,27 @@ impl<'a> Parser<'a> {
         precedence: Precedence,
         reporter: &mut DiagnosticReporter,
     ) -> ParseResult<Expression> {
+        if self.expr_depth >= 256 {
+            let span = self.peek().span;
+            reporter.report(Diagnostic::new(
+                DiagnosticLevel::Error,
+                ErrorCode::E0100,
+                "Maximum expression nesting depth (256) exceeded".to_string(),
+                span,
+            ));
+            return Err(());
+        }
+        self.expr_depth += 1;
+        let res = self.parse_expression_inner(precedence, reporter);
+        self.expr_depth -= 1;
+        res
+    }
+
+    fn parse_expression_inner(
+        &mut self,
+        precedence: Precedence,
+        reporter: &mut DiagnosticReporter,
+    ) -> ParseResult<Expression> {
         let token = self.advance();
         let mut left = self.parse_prefix(token, reporter)?;
 
@@ -86,7 +107,20 @@ impl<'a> Parser<'a> {
             TokenKind::IntLiteral => {
                 let val = match self.parse_int_value(&token.lexeme) {
                     Ok(i) => LiteralVal::Int(i),
-                    Err(_) => LiteralVal::Int(0),
+                    Err(_) => {
+                        reporter.report(techscript_errors::Diagnostic::new(
+                            techscript_errors::DiagnosticLevel::Error,
+                            ErrorCode::E0013,
+                            format!(
+                                "Integer literal '{}' is out of range for 64-bit signed integer ({}..={})",
+                                token.lexeme,
+                                i64::MIN,
+                                i64::MAX
+                            ),
+                            token.span,
+                        ));
+                        return Err(());
+                    }
                 };
                 Ok(Expression::Literal(LiteralExpr::new(
                     self.next_id(),
@@ -446,7 +480,23 @@ impl<'a> Parser<'a> {
                 )))
             }
             TokenKind::Dot => {
-                let member = self.parse_identifier(reporter)?;
+                let tok = self.peek().clone();
+                let is_ident_or_kw = tok.kind == TokenKind::Identifier
+                    || tok
+                        .lexeme
+                        .chars()
+                        .next()
+                        .map(|c| c.is_alphabetic() || c == '_')
+                        .unwrap_or(false);
+                let member = if is_ident_or_kw {
+                    self.advance();
+                    techscript_common::Ident {
+                        name: tok.lexeme,
+                        span: tok.span,
+                    }
+                } else {
+                    self.parse_identifier(reporter)?
+                };
                 let span = Span::new(left.span().start, member.span.end);
                 Ok(Expression::Member(MemberExpr::new(
                     self.next_id(),
@@ -534,11 +584,26 @@ impl<'a> Parser<'a> {
 
     /// Removes bounding quotes from standard string literals.
     fn clean_string_literal(&self, lexeme: &str) -> String {
-        if lexeme.len() >= 2 && lexeme.starts_with('"') && lexeme.ends_with('"') {
-            lexeme[1..lexeme.len() - 1].to_string()
+        let inner = if lexeme.len() >= 2 && lexeme.starts_with('"') && lexeme.ends_with('"') {
+            &lexeme[1..lexeme.len() - 1]
         } else {
-            lexeme.to_string()
+            lexeme
+        };
+        let mut out = String::with_capacity(inner.len());
+        let mut chars = inner.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\\' {
+                if let Some(&next_c) = chars.peek() {
+                    if next_c == '{' || next_c == '}' {
+                        out.push(next_c);
+                        chars.next();
+                        continue;
+                    }
+                }
+            }
+            out.push(c);
         }
+        out
     }
 }
 

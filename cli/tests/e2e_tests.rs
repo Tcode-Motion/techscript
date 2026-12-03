@@ -85,7 +85,7 @@ fn test_e2e_collections_lists_and_maps() {
             push(list, 3);
 
             make map = {"key": "value"};
-            insert(map, "count", len(list));
+            insert(map, "count", length(list));
 
             return map;
         }

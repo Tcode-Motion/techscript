@@ -89,11 +89,24 @@ fn register_list_functions(
                             None,
                         ));
                     }
-                    items.borrow_mut().sort_by(|a, b| {
-                        let a_int = a.try_into_int().unwrap_or(0);
-                        let b_int = b.try_into_int().unwrap_or(0);
-                        a_int.cmp(&b_int)
+                    let mut borrowed = items.borrow_mut();
+                    // Validate pairwise comparability before sorting
+                    for pair in borrowed.windows(2) {
+                        compare_sort_values(&pair[0], &pair[1])?;
+                    }
+                    let mut sort_err: Option<RuntimeError> = None;
+                    borrowed.sort_by(|a, b| match compare_sort_values(a, b) {
+                        Ok(ord) => ord,
+                        Err(e) => {
+                            if sort_err.is_none() {
+                                sort_err = Some(e);
+                            }
+                            std::cmp::Ordering::Equal
+                        }
                     });
+                    if let Some(e) = sort_err {
+                        return Err(e);
+                    }
                     Ok(RuntimeValue::Null)
                 } else {
                     Err(RuntimeError::new(
@@ -108,6 +121,88 @@ fn register_list_functions(
             },
         }),
     );
+
+    exports.insert(
+        "reverse".to_string(),
+        Rc::new(StdFunction {
+            name: "reverse".to_string(),
+            arity: 1,
+            callback: |_ctx, args| {
+                if let RuntimeValue::List { items, is_const } = &args[0] {
+                    if *is_const {
+                        return Err(RuntimeError::new(
+                            RuntimeErrorKind::InvalidOperation(
+                                "Cannot modify constant list".to_string(),
+                            ),
+                            None,
+                            None,
+                        ));
+                    }
+                    items.borrow_mut().reverse();
+                    Ok(RuntimeValue::Null)
+                } else {
+                    Err(RuntimeError::new(
+                        RuntimeErrorKind::TypeMismatch {
+                            expected: "List".to_string(),
+                            found: args[0].runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    ))
+                }
+            },
+        }),
+    );
+}
+
+fn compare_sort_values(
+    a: &RuntimeValue,
+    b: &RuntimeValue,
+) -> Result<std::cmp::Ordering, RuntimeError> {
+    match (a, b) {
+        (RuntimeValue::Int(x), RuntimeValue::Int(y)) => Ok(x.cmp(y)),
+        (RuntimeValue::Float(x), RuntimeValue::Float(y)) => {
+            x.partial_cmp(y).ok_or_else(|| {
+                RuntimeError::new(
+                    RuntimeErrorKind::InvalidOperation("Cannot sort NaN float values".to_string()),
+                    None,
+                    None,
+                )
+            })
+        }
+        (RuntimeValue::Int(x), RuntimeValue::Float(y)) => {
+            techscript_runtime::value::cmp_int_float(*x, *y).ok_or_else(|| {
+                RuntimeError::new(
+                    RuntimeErrorKind::InvalidOperation("Cannot sort NaN float values".to_string()),
+                    None,
+                    None,
+                )
+            })
+        }
+        (RuntimeValue::Float(x), RuntimeValue::Int(y)) => {
+            techscript_runtime::value::cmp_int_float(*y, *x)
+                .map(|o| o.reverse())
+                .ok_or_else(|| {
+                    RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation(
+                            "Cannot sort NaN float values".to_string(),
+                        ),
+                        None,
+                        None,
+                    )
+                })
+        }
+        (RuntimeValue::Str(x), RuntimeValue::Str(y)) => Ok(x.cmp(y)),
+        (RuntimeValue::Bool(x), RuntimeValue::Bool(y)) => Ok(x.cmp(y)),
+        _ => Err(RuntimeError::new(
+            RuntimeErrorKind::TypeMismatch {
+                expected: format!("comparable {}", a.runtime_type()),
+                found: b.runtime_type().to_string(),
+            },
+            None,
+            None,
+        )),
+    }
 }
 
 fn register_common_functions(
@@ -133,7 +228,9 @@ fn register_common_functions(
                     }
                     Ok(RuntimeValue::Null)
                 }
-                RuntimeValue::Map { entries, is_const } => {
+                RuntimeValue::Map {
+                    entries, is_const, ..
+                } => {
                     if *is_const {
                         return Err(RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation("Const".to_string()),
@@ -141,7 +238,7 @@ fn register_common_functions(
                             None,
                         ));
                     }
-                    let key = args[1].try_into_string()?;
+                    let key = args[1].try_into_map_key()?;
                     entries.borrow_mut().insert(key, args[2].clone());
                     Ok(RuntimeValue::Null)
                 }
@@ -176,7 +273,9 @@ fn register_common_functions(
                         Ok(RuntimeValue::Null)
                     }
                 }
-                RuntimeValue::Map { entries, is_const } => {
+                RuntimeValue::Map {
+                    entries, is_const, ..
+                } => {
                     if *is_const {
                         return Err(RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation("Const".to_string()),
@@ -184,7 +283,7 @@ fn register_common_functions(
                             None,
                         ));
                     }
-                    let key = args[1].try_into_string()?;
+                    let key = args[1].try_into_map_key()?;
                     let val = entries
                         .borrow_mut()
                         .swap_remove(&key)
@@ -201,19 +300,11 @@ fn register_common_functions(
     );
 
     exports.insert(
-        "len".to_string(),
+        "length".to_string(),
         Rc::new(StdFunction {
-            name: "len".to_string(),
+            name: "length".to_string(),
             arity: 1,
-            callback: |_ctx, args| {
-                let len = match &args[0] {
-                    RuntimeValue::List { items, .. } => items.borrow().len(),
-                    RuntimeValue::Map { entries, .. } => entries.borrow().len(),
-                    RuntimeValue::Str(s) => s.len(),
-                    _ => 0,
-                };
-                Ok(RuntimeValue::Int(len as i64))
-            },
+            callback: |_ctx, args| techscript_runtime::native_function::runtime_value_length(&args[0]),
         }),
     );
 
@@ -234,7 +325,9 @@ fn register_common_functions(
                         }
                         items.borrow_mut().clear();
                     }
-                    RuntimeValue::Map { entries, is_const } => {
+                    RuntimeValue::Map {
+                        entries, is_const, ..
+                    } => {
                         if *is_const {
                             return Err(RuntimeError::new(
                                 RuntimeErrorKind::InvalidOperation("Const".to_string()),
@@ -341,6 +434,7 @@ impl StdlibRegistry {
                 name: "std.collections".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

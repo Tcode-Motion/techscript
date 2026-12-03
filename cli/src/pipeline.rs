@@ -76,6 +76,7 @@ pub struct CompilationPipeline {
     pub events: EventBus,
     pub logger: Logger,
     pub profiler: TimingProfiler,
+    pub runtime_config: Option<techscript_runtime::context::RuntimeConfig>,
 }
 
 impl CompilationPipeline {
@@ -96,6 +97,7 @@ impl CompilationPipeline {
             events,
             logger,
             profiler,
+            runtime_config: None,
         }
     }
 
@@ -146,7 +148,7 @@ impl CompilationPipeline {
         self.events
             .emit(&crate::events::CompilationEvent::BeforeParse { path });
         let parse_start = Instant::now();
-        let program = match techscript_parser::parse(&tokens, &mut reporter) {
+        let mut program = match techscript_parser::parse(&tokens, &mut reporter) {
             Ok(ast) => ast,
             Err(diags) => {
                 let rich_diags = diags
@@ -170,6 +172,12 @@ impl CompilationPipeline {
                 node_count: program.statements.len(),
                 duration: parse_dur,
             });
+
+        // Resolve local `.txs` module imports relative to the script's directory
+        if let Some(parent_dir) = path.parent() {
+            let mut visited = std::collections::HashSet::new();
+            resolve_local_imports(&mut program, parent_dir, &mut visited, &mut reporter);
+        }
 
         // Stage 3: Semantic Analysis
         self.events
@@ -236,7 +244,15 @@ impl CompilationPipeline {
             .emit(&crate::events::CompilationEvent::BeforeOptimize { path });
         let opt_start = Instant::now();
         let mut module = lowered.module;
-        let opt_ctx = techscript_optimizer::OptimizationContext::new();
+        let mut opt_ctx = techscript_optimizer::OptimizationContext::new();
+        opt_ctx.level = match opts.profile {
+            BuildProfile::Debug => techscript_optimizer::OptimizationLevel::O1,
+            BuildProfile::Release => techscript_optimizer::OptimizationLevel::O2,
+            BuildProfile::ReleaseFast => techscript_optimizer::OptimizationLevel::O3,
+            BuildProfile::ReleaseSmall => techscript_optimizer::OptimizationLevel::Os,
+        };
+        opt_ctx.debug_mode = matches!(opts.profile, BuildProfile::Debug);
+        opt_ctx.size_mode = matches!(opts.profile, BuildProfile::ReleaseSmall);
         let opt_res = techscript_optimizer::optimize(&mut module, &opt_ctx);
         let opt_dur = opt_start.elapsed();
         self.events
@@ -366,9 +382,35 @@ impl CompilationPipeline {
                 let bytecode = result.bytecode.as_ref().ok_or_else(|| {
                     anyhow::anyhow!("Cannot execute compiled unit: Compilation failed.")
                 })?;
-                // Run using VM
-                techscript_vm::run(bytecode.clone())
-                    .map_err(|e| anyhow::anyhow!("VM Runtime Error: {:?}", e))
+                // Run using VM with active runtime capability policy
+                let rt_cfg = self.runtime_config.clone().unwrap_or_default();
+                techscript_vm::run_with_config_and_span(bytecode.clone(), rt_cfg).map_err(|(e, span)| {
+                    let code = match &e {
+                        techscript_vm::VMError::DivisionByZero => {
+                            techscript_errors::ErrorCode::E1010
+                        }
+                        techscript_vm::VMError::TypeError(_) => techscript_errors::ErrorCode::E1011,
+                        techscript_vm::VMError::StackOverflow(_) => {
+                            techscript_errors::ErrorCode::E1020
+                        }
+                        _ => techscript_errors::ErrorCode::E1011,
+                    };
+                    let raw_msg = match &e {
+                        techscript_vm::VMError::TypeError(msg) => msg.clone(),
+                        _ => e.to_string(),
+                    };
+                    let diag = techscript_errors::Diagnostic::new(
+                        techscript_errors::DiagnosticLevel::Error,
+                        code,
+                        raw_msg,
+                        span.unwrap_or_else(techscript_common::Span::dummy),
+                    );
+                    let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                    let renderer =
+                        crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
+                    renderer.emit(&rich);
+                    anyhow::anyhow!("VM Runtime Error: {}", e)
+                })
             }
             ExecutionBackend::Interpreter => {
                 // Bridge to tree-walking interpreter
@@ -376,13 +418,66 @@ impl CompilationPipeline {
                 let mut rep = techscript_errors::DiagnosticReporter::new();
                 let tokens = techscript_lexer::lex(&content, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter lexer error"))?;
-                let program = techscript_parser::parse(&tokens, &mut rep)
+                let mut program = techscript_parser::parse(&tokens, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter parsing error"))?;
+                if let Some(parent_dir) = result.path.parent() {
+                    let mut visited = std::collections::HashSet::new();
+                    resolve_local_imports(&mut program, parent_dir, &mut visited, &mut rep);
+                }
                 let checked = techscript_semantic::analyze(program, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter semantic analysis error"))?;
-                let res = techscript_interpreter::interpret(checked)
-                    .map_err(|e| anyhow::anyhow!("Interpreter Runtime Error: {:?}", e))?;
-                Ok(res)
+                let rt_cfg = self.runtime_config.clone().unwrap_or_default();
+                let interp_res = std::thread::Builder::new()
+                    .stack_size(16 * 1024 * 1024)
+                    .spawn(move || {
+                        techscript_interpreter::interpret_with_config(checked, rt_cfg)
+                            .map(|v| {
+                                if v == RuntimeValue::Null {
+                                    None
+                                } else {
+                                    Some(v.to_string())
+                                }
+                            })
+                            .map_err(|e| {
+                                let code = match e.kind {
+                                    techscript_runtime::error::RuntimeErrorKind::DivisionByZero => {
+                                        techscript_errors::ErrorCode::E1010
+                                    }
+                                    techscript_runtime::error::RuntimeErrorKind::TypeMismatch { .. } => {
+                                        techscript_errors::ErrorCode::E1011
+                                    }
+                                    techscript_runtime::error::RuntimeErrorKind::StackOverflow => {
+                                        techscript_errors::ErrorCode::E1020
+                                    }
+                                    techscript_runtime::error::RuntimeErrorKind::IndexOutOfBounds => {
+                                        techscript_errors::ErrorCode::E1050
+                                    }
+                                    _ => techscript_errors::ErrorCode::E1011,
+                                };
+                                (code, e.message, e.span)
+                            })
+                    })
+                    .map_err(|e| anyhow::anyhow!("Failed to spawn interpreter thread: {}", e))?
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Interpreter thread panicked"))?;
+
+                match interp_res {
+                    Ok(Some(s)) => Ok(RuntimeValue::Str(s)),
+                    Ok(None) => Ok(RuntimeValue::Null),
+                    Err((code, message, span)) => {
+                        let diag = techscript_errors::Diagnostic::new(
+                            techscript_errors::DiagnosticLevel::Error,
+                            code,
+                            message.clone(),
+                            span.unwrap_or_else(techscript_common::Span::dummy),
+                        );
+                        let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                        let renderer =
+                            crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
+                        renderer.emit(&rich);
+                        Err(anyhow::anyhow!("Interpreter Runtime Error: {}", message))
+                    }
+                }
             }
             ExecutionBackend::Native => {
                 #[cfg(feature = "llvm")]
@@ -458,7 +553,7 @@ impl CompilationPipeline {
             }
         };
 
-        let program = match techscript_parser::parse(&tokens, &mut reporter) {
+        let mut program = match techscript_parser::parse(&tokens, &mut reporter) {
             Ok(p) => p,
             Err(diags) => {
                 return Ok(diags
@@ -467,6 +562,11 @@ impl CompilationPipeline {
                     .collect())
             }
         };
+
+        if let Some(parent_dir) = path.parent() {
+            let mut visited = std::collections::HashSet::new();
+            resolve_local_imports(&mut program, parent_dir, &mut visited, &mut reporter);
+        }
 
         let _ = techscript_semantic::analyze(program, &mut reporter);
 
@@ -477,4 +577,116 @@ impl CompilationPipeline {
             .collect();
         Ok(diags)
     }
+}
+
+fn resolve_local_imports(
+    program: &mut techscript_ast::Program,
+    base_dir: &Path,
+    visited: &mut std::collections::HashSet<std::path::PathBuf>,
+    reporter: &mut techscript_errors::DiagnosticReporter,
+) {
+    use techscript_ast::{
+        Expression, LiteralExpr, LiteralVal, MapExpr, Pattern, Statement, VarDecl,
+    };
+    use techscript_common::{Ident, NodeId, Span};
+
+    let mut new_statements = Vec::new();
+    let mut id_counter: u32 = 900_000;
+    let mut next_id = || {
+        id_counter += 1;
+        NodeId(id_counter)
+    };
+
+    for stmt in std::mem::take(&mut program.statements) {
+        if let Statement::Import(ref imp) = stmt {
+            let mod_dot = imp
+                .path
+                .iter()
+                .map(|i| i.name.as_str())
+                .collect::<Vec<_>>()
+                .join(".");
+            let is_stdlib = {
+                let reg = techscript_stdlib::StdlibRegistry::new();
+                reg.get_module(&format!("std.{}", mod_dot)).is_some()
+                    || reg.get_module(&mod_dot).is_some()
+            };
+            if is_stdlib {
+                new_statements.push(stmt);
+                continue;
+            }
+            let rel = imp
+                .path
+                .iter()
+                .map(|i| i.name.as_str())
+                .collect::<Vec<_>>()
+                .join(std::path::MAIN_SEPARATOR_STR);
+            let candidate = base_dir.join(format!("{}.txs", rel));
+            if candidate.exists() {
+                let canon = candidate.canonicalize().unwrap_or_else(|_| candidate.clone());
+                if visited.insert(canon.clone()) {
+                    if let Ok(src) = std::fs::read_to_string(&candidate) {
+                        if let Ok(toks) = techscript_lexer::lex(&src, reporter) {
+                            if let Ok(mut sub_prog) = techscript_parser::parse(&toks, reporter) {
+                                let sub_dir = candidate.parent().unwrap_or(base_dir);
+                                resolve_local_imports(&mut sub_prog, sub_dir, visited, reporter);
+
+                                let mod_name = imp
+                                    .path
+                                    .last()
+                                    .map(|i| i.name.clone())
+                                    .unwrap_or_else(|| "mod".to_string());
+                                let bind_name = imp
+                                    .symbols
+                                    .as_ref()
+                                    .and_then(|s| s.first())
+                                    .map(|i| i.name.clone())
+                                    .unwrap_or_else(|| mod_name.clone());
+
+                                let mut map_entries = Vec::new();
+                                for sub_stmt in sub_prog.statements {
+                                    match sub_stmt {
+                                        Statement::FuncDecl(mut f) => {
+                                            let orig_name = f.name.name.clone();
+                                            let prefixed =
+                                                format!("__mod_{}_{}", mod_name, orig_name);
+                                            f.name.name = prefixed.clone();
+                                            new_statements.push(Statement::FuncDecl(f));
+                                            map_entries.push((
+                                                Expression::Literal(LiteralExpr::new(
+                                                    next_id(),
+                                                    LiteralVal::Str(orig_name),
+                                                    imp.span,
+                                                )),
+                                                Expression::Identifier(Ident::new(
+                                                    prefixed, imp.span,
+                                                )),
+                                            ));
+                                        }
+                                        other => new_statements.push(other),
+                                    }
+                                }
+                                let mod_map = Expression::Map(MapExpr::new(
+                                    next_id(),
+                                    map_entries,
+                                    imp.span,
+                                ));
+                                let var_decl = VarDecl::new(
+                                    next_id(),
+                                    Pattern::Single(Ident::new(bind_name, imp.span)),
+                                    None,
+                                    mod_map,
+                                    imp.span,
+                                );
+                                new_statements.push(Statement::VarDecl(var_decl));
+                            }
+                        }
+                    }
+                }
+                continue;
+            }
+        }
+        new_statements.push(stmt);
+    }
+
+    program.statements = new_statements;
 }

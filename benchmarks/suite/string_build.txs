@@ -1,0 +1,6 @@
+s is ""
+i is 0
+while i < 5000:
+    s becomes s + "a"
+    i becomes i + 1
+say length(s)

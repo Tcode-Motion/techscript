@@ -7,6 +7,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] — 2026-12-03 — **TechScript 2.4.0 — Cross-Thread Sharing, Hidden-Flaw Hunt & VM Performance**
+
+> **Release Tag:** `v2.4.0`  
+> **Release Name:** `TechScript 2.4.0 — Cross-Thread Sharing, Hidden-Flaw Hunt & VM Performance`  
+> **License:** Apache License 2.0  
+
+### Fixed & Hardened
+
+- **Cross-Thread Identity Sharing (`A1`)**: `sync.shared`, `make_channel`/`send_channel`/`recv_channel`, `std.sqlite` connections, and `net_handler` sockets now share their underlying `Arc<Mutex<...>>` / `Sender` across `thread.spawn` boundaries instead of deep-copying or deadlocking while holding `ctx.resources.lock()`. Propagated sendable globals (`shared_user_globals`), `thread_spawner`, and thread error propagation on `thread.join` in both VM and interpreter.
+- **Hidden-Flaw Hunt (`B1`–`B10`)**:
+  - Added 10,000-program in-process differential fuzzer (`cli/tests/diff_fuzzer_tests.rs`) and CLI fuzzer (`benchmarks/fuzz_diff.py`) with 0 VM-vs-interpreter divergences.
+  - Fixed unchecked integer negation (`-i64::MIN`) in both VM and interpreter (`checked_neg`).
+  - Added cycle-safe `Display` (`[...]` / `{...}`) and coinductive `PartialEq` for self-referential lists and maps in `runtime/runtime/src/value.rs`.
+  - Enforced capability checks on `std.socket`, `std.parallel`, and `std.scheduler` (`B8`).
+  - Added `stmt_depth` parser recursion guard alongside `expr_depth` (`B9`).
+  - Rewrote `tools/formatter/src/lib.rs` with a deterministic, lossless, idempotent formatter and added `tsc fmt --check` (`B10`).
+  - Added `--max-steps <N>` execution step budget for runaway/untrusted scripts (`B10`).
+- **Release Notes & Documentation (`C`)**: Rewrote `v2.0.0.2`–`v2.3.0` GitHub release notes in clean English, added `docs/RELEASE_CHECKLIST.md`, `HIDDEN_FLAWS.md` (0 open items), and `.github/workflows/docs_check.yml`.
+
+### Performance (`D1`)
+
+- **NaN-Boxed VM, Indexed Globals & Superinstructions**: Upgraded the bytecode VM with 64-bit NaN-boxed `VMValue` + `VMHeap` mark-sweep GC, indexed `global_slots` vector, zero-allocation `Opcode::Call`/`Return`, guarded `call_cache`, and `IncGlobalInt` / `LoadGlobalLessConstJumpIfFalse` superinstructions. See `docs/Performance.md` for measured `benchmarks/run_suite.py` results.
+
+---
+
+## [2.3.0] — 2026-12-02 — **TechScript 2.3.0 — Master Fix, Security, Stdlib Audit & VM Speed**
+
+> **Release Tag:** `v2.3.0`  
+> **Release Name:** `TechScript 2.3.0 — Master Fix, Security, Stdlib Audit & VM Speed`  
+> **License:** Apache License 2.0  
+
+### Breaking Changes
+
+- **BREAKING (`1A`) Numeric Promotion, Exact Equality & Strict Indexing**: `int op float` now promotes to `float` for `+`, `-`, `*`, `/`, `%`, and `<`, `<=`, `>`, `>=` in both VM and interpreter. `/` is always true division (`7 / 2 == 3.5`); use `//` for integer division (`7 // 2 == 3`). `Int == Float` compares exact mathematical values without `i64 -> f64` precision loss (`2.0 == 2` is `true`, `NaN == NaN` is `false`, `"1" == 1` stays `false`). Using a `float` as a list/string/tuple index now raises a `TypeError` instead of silently truncating. **Migration:** replace `items[a / 2]` with `items[a // 2]`.
+- **BREAKING (`1B`) Call-Site Arity & Unknown Module Fields**: User-defined functions now enforce `min_arity <= args.len() <= param_count` at call sites in both engines. Accessing an unknown field on a stdlib/module namespace raises an error listing available exports instead of returning `none` (data maps still return `none`). **Migration:** pass all required arguments and use valid module export names.
+- **BREAKING (`1F`) `regex` Module Exports**: Renamed `regex.match` to `regex.matches(pattern, text)` (alongside `full_match`, `find`, `find_all`, `captures`, `replace`) to avoid colliding with the `match` keyword. **Migration:** replace `regex.match(p, s)` with `regex.matches(p, s)`.
+- **BREAKING (`1J`) Block-Scoped `is`**: `x is 20` inside any nested block (`if`, `for`, `while`, `repeat`, `try`) now creates a block-local shadow (including at top level where `block_depth > 0`), matching the interpreter. **Migration:** use `x becomes 20` when mutating an outer variable from inside a block.
+- **BREAKING (`1J`) Boolean `--allow-read` / `--allow-write` Flags**: `--allow-read` and `--allow-write` are now boolean flags; use `--allow-read-path=<PATH>` / `--allow-write-path=<PATH>` for path-scoped CLI grants. **Migration:** replace `--allow-read=/path` with `--allow-read-path=/path`.
+
+### Added & Fixed
+
+- **Safe Concurrency (`1C`)**: Removed unsound `Box::into_raw` `Rc` pointer cast in `std.thread`; shared `RuntimeContext.resources` via `Arc<Mutex<ResourceTable>>`; added `Send`-safe `SharedValue` / `RuntimeValue::Shared` (`shared`, `shared_get`, `shared_set`, `shared_add`, `.get()`, `.set()`, `.add()`); propagated full `RuntimeConfig` (including `policy`) to spawned VM and interpreter threads.
+- **Stdlib Capability Audit (`1D`) & Project Manifests (`1G`)**: Enforced `check_read`/`check_write` in `sqlite` (`:memory:` exempt), `image`, `compress`, `graphics`, and `canvas`. Updated `ConfigManager::load` to probe `techscript.toml`, `tech.toml`, `webforge.toml`, and `appforge.toml` from `find_manifest_dir` and fail closed when a manifest omits `capabilities`.
+- **Trailing Script Args (`1E`)**: `tsc run <file> [args...]` forwards `[file, ...args]` into `env.args` / `env.args()` without requiring `Environment` capability.
+- **Map Keys (`1H`) & Stdlib Polish (`1I`, `1J`)**: Map indexing accepts `string`, `int`, and `bool` keys and rejects others; `m["k"] is "v"` works at statement level. Added `math.pi`, `math.e`, `collections.reverse` (in-place), strict `collections.sort`, `datetime.now()`, `uuid.v4`, `encoding.to_base64`/`from_base64`, `csv.encode`/`decode`, `benchmark.run` 2-arg and 3-arg forms, `tsc doc --stdlib`, `stdlib_audit_test`, doubled `TypeError[E1011]:` prefix fix, and AppForge `doctor::verify_prerequisites`.
+- **VM Performance & Differential CI (`1K`, `P1`)**: Added profile-gated `ConstantFolding`/`DeadCodeElimination`, VM numeric fast-paths and peephole superinstructions (`LoadLocalAdd`, `IncLocalInt`, `LessJumpIfFalse`), `FieldLoad` inline cache, `v230_regression_tests` differential suite, and `benchmarks/run_suite.py` regenerating `docs/Performance.md`.
+
+---
+
+## [2.2.0] — 2026-12-02 — **TechScript 2.2.0 — Correctness, Closures, Diagnostics & Sandboxing**
+
+> **Release Tag:** `v2.2.0`  
+> **Release Name:** `TechScript 2.2.0 — Correctness, Closures, Diagnostics & Sandboxing`  
+> **License:** Apache License 2.0  
+
+### Added
+
+- **Lexical Closures & Nested Functions**: Added `AllocCell`, `LoadCell`, `StoreCell`, `LoadUpvalue`, `StoreUpvalue`, `Capture`, and `MakeClosure` across IR, bytecode, and VM so nested `to` functions and lambdas capture and mutate outer locals identically to the interpreter.
+- **Option (B) Capability Sandboxing**: Standalone scripts default to read-only `FileSystem` confined to the script's canonicalized directory (`..` and symlinks resolved via nearest existing ancestor); writes (including SQLite files), `Network`, `Environment`, and `Process` are denied by default with actionable `--allow-*` / `techscript.toml` diagnostics, while `env.args` is always readable. Added `--allow-read`, `--allow-write`, `--allow-net`, `--allow-env`, `--allow-run`, and `--allow-all` flags to `tsc run`.
+- **Local Modules & Aliases**: Added `use <mod> as <alias>` parsing, IR lowering, interpreter binding, and local `.txs` file module resolution.
+- **Real Looping HTTP Server & Benchmarks**: `http.listen(port, handler)` now loops over incoming HTTP/1.1 connections and invokes TechScript functions/closures via `RuntimeContext::call_value`; `benchmark.run(fn, [iterations])` and `tsc benchmark "code" --iterations N` execute real timed iterations.
+- **Stdlib & String Completeness**: Added `math.max` / `math.min`, `random.random()` (0-arg `[0.0, 1.0)`) and `random.range(min, max)`, `env.args` as a `List`, Unicode scalar indexing `s[i]` / `s[a..b]` and char-count `length(s)`, `\{` and `{{` string brace escapes with `E0021` help, and structural `==` / `!=` for collections in the VM.
+- **Regression Suite**: Added `cli/tests/v220_regression_tests.rs` covering all Phase 1–4 fixes across both VM and interpreter.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
+
+### Fixed
+
+- **Remainder (`%`) Operator**: Wired `Opcode::Mod` in the VM and `%` in the interpreter with Rust dividend-sign semantics and `DivisionByZero` on `0`/`0.0`.
+- **Globals & Default Parameters in VM**: Fixed global variable reads/writes inside functions, user function precedence over stdlib aliases (e.g. `to get():`), and default parameter evaluation in IR lowering.
+- **Short-Circuit Logical Operators**: Lowered `and`/`&&` and `or`/`||` via conditional-jump basic blocks in IR so RHS is not evaluated when short-circuited.
+- **Integer Overflow & Hybrid Syntax**: Emitted `E0013` on 64-bit integer literal overflow and rejected hybrid `to foo(x) do:` syntax.
+- **VM `try/catch` & Runtime Diagnostics**: Unified VM exception unwinding for `DivisionByZero`, `TypeError`, and `RuntimeException`, emitted `Op::EndTry` on `break`/`continue` exiting `try` blocks, attached source spans to `VMError`, unified `StackOverflow`, added `len` → `length` suggestion, and aliased `show <expr>` to `say` outside WebForge DSL blocks.
+- **WebForge Minimal `dist/`**: Removed hardcoded TechScript-website routes and mock API endpoints from `tsc build` `dist/` output.
+
+---
+
+## [2.1.0] — 2026-12-02 — **TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release**
+
+> **Release Tag:** `v2.1.0`  
+> **Release Name:** `TechScript 2.1.0 — Canonical Syntax & Compiler Reliability Release`  
+> **License:** Apache License 2.0  
+
+### Added
+
+- **Rust Architecture Lessons (`RUST_LESSONS.md`)**: Documented memory-model (`Rc<RefCell<...>>` vs `DummyGC`), compiler-layering, `rustc_errors`-style diagnostics, and CI gating rules from studying `rust-lang/rust`.
+- **List Concatenation (`+`)**: Added `List + List` concatenation in the bytecode VM (`Opcode::Add`) and tree-walking interpreter.
+- **Unified `length(x)` & `collections.length(x)`**: Implemented `length` once in `techscript_runtime::native_function::runtime_value_length` (plus `runtime/builtins` for the interpreter) for lists, strings, and maps; removed `len` alias.
+- **Error & Warning Reference (`docs/errors.md`)**: Documented all compiler, semantic, DSL, and VM diagnostic codes (`E0001`–`E1050`, `W0001`–`W0015`, `TSW1001`–`TSI3001`).
+- **Release CI Gate**: `.github/workflows/release.yml` now runs `cargo test --workspace` and `verify_all_examples.py` against the release binary before publishing.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
+
+### Fixed
+
+- **Lexer String Interpolation Parity**: Unified `lex_recovered()` string-interpolation dispatch with `lex()` for plain `"..."` and `$"..."` strings.
+- **Void Return Stack Balance**: Fixed `TerminatorKind::Return(None)` in `compiler/bytecode/src/lowering.rs` and `Opcode::Return` in `runtime/vm/src/executor.rs` so `Opcode::Return` never pops below `frame.base_pointer`.
+- **Removed Misleading `TSW1007`/`TSW1008` Deprecations**: Retired `TSW1007` (`if` → `when`) and `TSW1008` (`while` → `repeat`) so the compiler never advises invalid syntax.
+- **Descriptive `VMError::TypeError` Diagnostics**: Replaced bare `"mismatched"` and `"non-callable"` messages with explicit operation names and operand types (e.g., `cannot add list and int with '+'`).
+- **WebForge & AppForge CLI**: Fixed WebForge build mode banner (`Development` vs `Production`), stripped literal quotes from `<title>`, labeled starter template pages in scaffold `README.md`, added `.tech` support to `tsc build`, and routed `tsc new app` to AppForge project scaffolding.
+- **Documentation & URLs**: Updated `INSTALLATION.md` to `v2.1.0` and corrected `README.md` to reflect the stack-based VM, VM-only release status, and verified `66/66` example pass rate.
+
+---
+
 ## [2.0.1] — 2026-10-27 — **TechScript 2.0.1 — Language Spec Lock & Mobile Release**
 
 > **Release Tag:** `v2.0.1`  
@@ -25,6 +135,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **100/100 Official Examples Verification**: All 100 official TechScript examples verified and automated in CI (`scripts/verify_all_examples.py`).
 - **AppForge Pure-TechScript Android Companion App**: Verified release APK `dist/TechScript-AppForge-v2.0.0-release.apk` with v2 scheme signing and hardware integration.
 - **Structured Media Asset Storage**: Organized `docs/assets/` (`brand/`, `app/`, `website/`, `video/`) with screenshot workflow.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
 
 ### Fixed
 
@@ -50,6 +165,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Full Conformance Test Suite**: 12 comprehensive end-to-end tests validating multi-page layout, responsive CSS animations, interactive button state, form validation, reusable components, API data fetching, real backend JSON endpoints, SQLite persistence, 3D CSG modeling, 3rd-party JS interop, deep URL routing, and production build generation.
 - **Cross-Platform Release Automation**: Automated CI/CD workflows building Windows (`x86_64`), Linux (`x86_64`, `aarch64`), macOS (`x86_64`, `aarch64`), and Android Termux (`aarch64-linux-android`) with SHA-256 checksums and automated GitHub Pages deployment for `is-a.dev/techscript/`.
 
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
+
 ### Fixed
 
 - Block parsing: container boundary termination for nested blocks (`stats`, `timeline`, `accordion`, `tabs`, `item`, `step`, `milestone`, `tab`, `alert`) without premature loop exits.
@@ -65,6 +185,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tsc lint --fix` support for applying safe linter fixes from the command line.
 - Additional stdlib registration and behavior tests across database, CSV, JWT, PDF, FTP, math, media, and notification modules.
 - Additional AST, parser, runtime, web, and package-manager coverage for previously untested paths.
+
+### Breaking Changes (Retroactive)
+
+- **BREAKING**: `/` performs true floating-point division in the interpreter (`7 / 2 == 3.5`; unified in both engines in `v2.3.0`). **Migration:** use `//` when integer division is required.
+- **BREAKING**: Range syntax `a..b` is end-inclusive (`0..3` yields `0, 1, 2, 3`). **Migration:** use `0..(n - 1)` for index loops over a length `n`.
 
 ### Fixed
 

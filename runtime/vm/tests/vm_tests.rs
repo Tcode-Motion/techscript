@@ -109,16 +109,56 @@ build main() {
 fn test_vm_native_call() {
     let res = execute_source(
         r#"
-build len(s) {
+build length(s) {
     return 0
 }
 build main() {
-    return len("hello")
+    return length("hello")
 }
 "#,
     )
     .expect("Execution failed");
     assert_eq!(res, RuntimeValue::Int(5));
+}
+
+#[test]
+fn test_vm_if_without_else_and_list_concat_and_type_errors() {
+    let fib_res = execute_source(
+        r#"
+to fib(n):
+    if n < 2:
+        return n
+    return fib(n - 1) + fib(n - 2)
+say fib(10)
+"#,
+    )
+    .expect("fib failed");
+    assert_eq!(fib_res, RuntimeValue::Null);
+
+    let list_res = execute_source(
+        r#"
+build main() {
+    return [1, 2] + [3]
+}
+"#,
+    )
+    .expect("List concat failed");
+    match list_res {
+        RuntimeValue::List { items, .. } => assert_eq!(items.borrow().len(), 3),
+        other => panic!("Expected List, got {:?}", other),
+    }
+
+    let err = execute_source(
+        r#"
+build main() {
+    return [1, 2] + 3
+}
+"#,
+    )
+    .unwrap_err();
+    let msg = err.to_string();
+    assert!(msg.contains("cannot add list and int with '+'"), "got: {}", msg);
+    assert!(!msg.contains("mismatched"), "got: {}", msg);
 }
 
 #[test]

@@ -66,7 +66,7 @@ impl SymbolTable {
         // ── Core native-registry built-ins ──────────────────────────────────
         add("say");
         add("ask");
-        add("len");
+        add("length");
         add("range");
         add("type_of");
         add("to_int");
@@ -113,10 +113,32 @@ impl SymbolTable {
         add("uuid");
         add("url");
         add("system");
+        add("benchmark");
+        add("collections");
         add("toml");
         add("database");
         add("graphics");
         add("ai");
+        add("sqlite");
+        add("file");
+        add("env");
+        add("image");
+        add("canvas");
+        add("process");
+        add("os");
+        add("socket");
+        add("time");
+        add("ini");
+        add("jwt");
+        add("web");
+        add("cache");
+        add("redis");
+        add("async");
+        add("parallel");
+        add("channel");
+        add("make_channel");
+        add("send_channel");
+        add("recv_channel");
 
         // ── Miscellaneous globals used in existing stdlib code ───────────────
         add("push");

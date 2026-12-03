@@ -1,0 +1,7 @@
+xs is []
+i is 10000
+while i > 0:
+    collections.push(xs, i)
+    i becomes i - 1
+collections.sort(xs)
+say xs[0]

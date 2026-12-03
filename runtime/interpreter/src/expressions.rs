@@ -125,6 +125,7 @@ impl Interpreter {
         Ok(RuntimeValue::Map {
             entries: Rc::new(RefCell::new(entries)),
             is_const: false,
+                module_name: None,
         })
     }
 
@@ -349,13 +350,46 @@ impl Interpreter {
                     ))
                 }
             }
-            RuntimeValue::Map { entries, .. } => {
+            RuntimeValue::Map {
+                entries,
+                module_name,
+                ..
+            } => {
                 if let Some(val) = entries.borrow().get(member) {
                     Ok(val.clone())
+                } else if let Some(mod_name) = module_name {
+                    let mut available: Vec<String> = entries.borrow().keys().cloned().collect();
+                    available.sort();
+                    Err(RuntimeError::new(
+                        RuntimeErrorKind::MemberNotFound(format!(
+                            "Module '{}' has no export '{}'. Available exports: {}",
+                            mod_name,
+                            member,
+                            available.join(", ")
+                        )),
+                        Some(span),
+                        None,
+                    ))
                 } else {
                     Ok(RuntimeValue::Null)
                 }
             }
+            RuntimeValue::Shared(arc) => match member {
+                "get" | "set" | "add" => Ok(RuntimeValue::Function(Rc::new(
+                    techscript_runtime::value::BoundSharedMethod {
+                        shared: std::sync::Arc::clone(&arc),
+                        method: member.to_string(),
+                    },
+                ))),
+                other => Err(RuntimeError::new(
+                    RuntimeErrorKind::MemberNotFound(format!(
+                        "Shared value has no method '{}'",
+                        other
+                    )),
+                    Some(span),
+                    None,
+                )),
+            },
             other => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "struct, model, or map".to_string(),
@@ -375,21 +409,54 @@ impl Interpreter {
     ) -> EvalResult {
         match obj_val {
             RuntimeValue::List { .. } => {
-                let idx = idx_val.try_into_int()?;
+                if let RuntimeValue::List { items, .. } = idx_val {
+                    return techscript_runtime::collections::slice_get(&obj_val, &items.borrow())
+                        .map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        });
+                }
+                let idx = idx_val.try_into_strict_int().map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })?;
+                list_get(&obj_val, idx).map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })
+            }
+            RuntimeValue::Str(_) => {
+                if let RuntimeValue::List { items, .. } = idx_val {
+                    return techscript_runtime::collections::slice_get(&obj_val, &items.borrow())
+                        .map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        });
+                }
+                let idx = idx_val.try_into_strict_int().map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })?;
                 list_get(&obj_val, idx).map_err(|mut e| {
                     e.span = Some(span);
                     e
                 })
             }
             RuntimeValue::Map { .. } => {
-                let key = idx_val.try_into_string()?;
+                let key = idx_val.try_into_map_key().map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })?;
                 map_get(&obj_val, &key).map_err(|mut e| {
                     e.span = Some(span);
                     e
                 })
             }
             RuntimeValue::Tuple(elements) => {
-                let idx = idx_val.try_into_int()?;
+                let idx = idx_val.try_into_strict_int().map_err(|mut e| {
+                    e.span = Some(span);
+                    e
+                })?;
                 let len = elements.len() as i64;
                 let final_idx = if idx < 0 { len + idx } else { idx };
                 if final_idx < 0 || final_idx >= len {
@@ -459,14 +526,20 @@ impl Interpreter {
 
                 match obj_val {
                     RuntimeValue::List { .. } => {
-                        let i = idx_val.try_into_int()?;
+                        let i = idx_val.try_into_strict_int().map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        })?;
                         list_set(&obj_val, i, final_val.clone()).map_err(|mut e| {
                             e.span = Some(span);
                             e
                         })?;
                     }
                     RuntimeValue::Map { .. } => {
-                        let k = idx_val.try_into_string()?;
+                        let k = idx_val.try_into_map_key().map_err(|mut e| {
+                            e.span = Some(span);
+                            e
+                        })?;
                         map_set(&obj_val, k, final_val.clone()).map_err(|mut e| {
                             e.span = Some(span);
                             e
@@ -520,6 +593,7 @@ impl Interpreter {
                     RuntimeValue::Map {
                         ref entries,
                         is_const,
+                        ..
                     } => {
                         if is_const {
                             return Err(RuntimeError::new(

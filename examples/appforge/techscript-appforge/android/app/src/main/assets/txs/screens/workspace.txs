@@ -16,4 +16,4 @@ do get_editor_initial_source()
 end
 
 files = get_active_project_files()
-say $"[Workspace Screen] Initialized with {len(files)} project files."
+say $"[Workspace Screen] Initialized with {length(files)} project files."

@@ -1,3 +1,4 @@
+import argparse
 import os
 import subprocess
 import sys
@@ -5,12 +6,20 @@ import sys
 
 def print_header():
     print("===================================================")
-    print("   TechScript 2.0 Example Verification Script")
+    print("   TechScript 2.1.0 Example Verification Script")
     print("===================================================")
     print()
 
 
-def find_tsc_binary():
+def find_tsc_binary(explicit_bin=None):
+    if explicit_bin:
+        if not os.path.exists(explicit_bin):
+            print(f"[ERROR] Specified tsc binary not found: {explicit_bin}")
+            sys.exit(1)
+        print(f"Using binary: {explicit_bin}")
+        print()
+        return explicit_bin
+
     tsc_path = os.path.join("target", "release", "tsc.exe")
     if not os.path.exists(tsc_path):
         tsc_path = os.path.join("target", "release", "tsc")
@@ -24,15 +33,27 @@ def find_tsc_binary():
     return tsc_path
 
 
-def verify_single_example(tsc_path, root, file):
+def verify_single_example(tsc_path, root, file, backend=None):
     txs_path = os.path.join(root, file)
     expected_path = os.path.join(root, "expected.txt")
 
     print(f"Verifying {txs_path} ... ", end="")
 
     try:
+        cmd = [tsc_path, "run", txs_path]
+        if backend:
+            cmd.extend(["--backend", backend])
+        norm_path = txs_path.replace("\\", "/")
+        if "/examples/ai/" in norm_path or norm_path.startswith("examples/ai/"):
+            cmd.extend(["--allow-env", "--allow-net"])
+        elif "/examples/file_reader/" in norm_path or norm_path.startswith("examples/file_reader/"):
+            cmd.extend(["--allow-read", "--allow-write"])
+        elif "/examples/database/" in norm_path or norm_path.startswith("examples/database/"):
+            cmd.append("--allow-write")
+        elif "/examples/threads/" in norm_path or norm_path.startswith("examples/threads/"):
+            cmd.append("--allow-run")
         result = subprocess.run(
-            [tsc_path, "run", txs_path],
+            cmd,
             capture_output=True,
             text=True,
             timeout=5,
@@ -51,7 +72,7 @@ def verify_single_example(tsc_path, root, file):
             actual_out = result.stdout.strip()
 
             if actual_out != expected_out:
-                if "ai" in txs_path:
+                if "/examples/ai/" in norm_path or norm_path.startswith("examples/ai/"):
                     print("PASSED (AI response simulation)")
                     return True
                 else:
@@ -72,7 +93,7 @@ def verify_single_example(tsc_path, root, file):
         return False
 
 
-def run_example_verification_suite(tsc_path, examples_dir="examples"):
+def run_example_verification_suite(tsc_path, examples_dir="examples", backend=None):
     passed_count = 0
     total_count = 0
     failed = False
@@ -81,7 +102,7 @@ def run_example_verification_suite(tsc_path, examples_dir="examples"):
         for file in files:
             if file.endswith(".txs"):
                 total_count += 1
-                passed = verify_single_example(tsc_path, root, file)
+                passed = verify_single_example(tsc_path, root, file, backend=backend)
                 if passed:
                     passed_count += 1
                 else:
@@ -96,9 +117,14 @@ def run_example_verification_suite(tsc_path, examples_dir="examples"):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="Verify all TechScript examples.")
+    parser.add_argument("--bin", dest="bin_path", default=None, help="Path to tsc binary")
+    parser.add_argument("--backend", dest="backend", default=None, help="Execution backend (vm or interpreter)")
+    args = parser.parse_args()
+
     print_header()
-    tsc_path = find_tsc_binary()
-    success = run_example_verification_suite(tsc_path)
+    tsc_path = find_tsc_binary(args.bin_path)
+    success = run_example_verification_suite(tsc_path, backend=args.backend)
     if not success:
         sys.exit(1)
     else:

@@ -15,6 +15,41 @@ use crate::watch::FileWatcher;
 use colored::Colorize;
 use std::path::{Path, PathBuf};
 
+#[derive(Debug, Clone, Default)]
+pub struct RunPermissions {
+    pub allow_read: bool,
+    pub allow_read_path: Option<String>,
+    pub allow_write: bool,
+    pub allow_write_path: Option<String>,
+    pub allow_net: bool,
+    pub allow_env: bool,
+    pub allow_run: bool,
+    pub allow_all: bool,
+    pub max_steps: Option<usize>,
+    pub script_args: Vec<String>,
+}
+
+fn find_manifest_dir(start: &Path) -> Option<PathBuf> {
+    let mut cur = if start.is_file() {
+        start.parent()?
+    } else {
+        start
+    };
+    loop {
+        if cur.join("techscript.toml").exists()
+            || cur.join("tech.toml").exists()
+            || cur.join("webforge.toml").exists()
+            || cur.join("appforge.toml").exists()
+        {
+            return Some(cur.to_path_buf());
+        }
+        match cur.parent() {
+            Some(p) => cur = p,
+            None => return None,
+        }
+    }
+}
+
 pub fn execute(
     file_path: &str,
     profile_str: Option<&str>,
@@ -26,6 +61,35 @@ pub fn execute(
     show_return: bool,
     debug: bool,
     double_click: bool,
+) -> ExitCode {
+    execute_with_perms(
+        file_path,
+        profile_str,
+        backend_str,
+        watch,
+        time,
+        verbose,
+        native,
+        show_return,
+        debug,
+        double_click,
+        RunPermissions::default(),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn execute_with_perms(
+    file_path: &str,
+    profile_str: Option<&str>,
+    backend_str: Option<&str>,
+    watch: bool,
+    time: bool,
+    verbose: bool,
+    native: bool,
+    show_return: bool,
+    debug: bool,
+    double_click: bool,
+    perms: RunPermissions,
 ) -> ExitCode {
     let path = PathBuf::from(file_path);
     if !path.exists() {
@@ -94,7 +158,6 @@ pub fn execute(
                 "make a website",
                 "page",
                 "database",
-                "show",
                 "when",
             ];
             let mut use_interpreter = false;
@@ -148,6 +211,7 @@ pub fn execute(
                 verbose,
                 show_return,
                 debug,
+                &perms,
             ) {
                 eprintln!("Run failed: {}", e);
             }
@@ -163,6 +227,7 @@ pub fn execute(
             verbose,
             show_return,
             debug,
+            &perms,
         );
         if double_click {
             println!("\n[Process completed. Press Enter to exit...]");
@@ -179,6 +244,7 @@ pub fn execute(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_once(
     path: &Path,
     current_dir: &Path,
@@ -188,6 +254,7 @@ fn run_once(
     verbose: bool,
     show_return: bool,
     debug: bool,
+    perms: &RunPermissions,
 ) -> Result<(), anyhow::Error> {
     let cli_cfg = CliConfig {
         log_level: Some(if debug {
@@ -199,7 +266,8 @@ fn run_once(
         }),
         ..Default::default()
     };
-    let config_mgr = ConfigManager::load(Some(current_dir), None, &cli_cfg)?;
+    let proj_root = find_manifest_dir(path);
+    let config_mgr = ConfigManager::load(proj_root.as_deref(), None, &cli_cfg)?;
     let cache = BuildCache::load(&current_dir.join("build").join(".tsc-cache"))?;
     let artifacts = ArtifactManager::new(current_dir);
     let events = EventBus::new();
@@ -215,6 +283,85 @@ fn run_once(
         logger,
         profiler,
     );
+
+    // Build Option (B) capability policy:
+    // - Project with manifest: follow manifest `capabilities` confined to project root.
+    // - Standalone script: read-only FileSystem confined to script's directory; writes/Net/Env/Process denied unless granted.
+    let script_dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(current_dir)
+        .to_path_buf();
+    let mut policy = if let Some(proj_root) = proj_root {
+        techscript_runtime::context::CapabilityPolicy::from_manifest(
+            proj_root,
+            &config_mgr.effective.capabilities,
+        )
+    } else {
+        techscript_runtime::context::CapabilityPolicy::standalone_default(script_dir)
+    };
+    if perms.allow_all {
+        policy.allow_all_read = true;
+        policy.allow_all_write = true;
+        policy.allow_net = true;
+        policy.allow_env = true;
+        policy.allow_process = true;
+    } else {
+        if perms.allow_read {
+            policy.allow_all_read = true;
+        }
+        if let Some(ref p) = perms.allow_read_path {
+            if p == "*" {
+                policy.allow_all_read = true;
+            } else {
+                policy.read_roots.push(PathBuf::from(p));
+            }
+        }
+        if perms.allow_write {
+            policy.allow_all_write = true;
+        }
+        if let Some(ref p) = perms.allow_write_path {
+            if p == "*" {
+                policy.allow_all_write = true;
+            } else {
+                policy.write_roots.push(PathBuf::from(p));
+            }
+        }
+        if perms.allow_net {
+            policy.allow_net = true;
+        }
+        if perms.allow_env {
+            policy.allow_env = true;
+        }
+        if perms.allow_run {
+            policy.allow_process = true;
+        }
+    }
+    let mut rt_caps = std::collections::HashSet::new();
+    if policy.allow_all_read || policy.allow_all_write || !policy.read_roots.is_empty() || !policy.write_roots.is_empty() {
+        rt_caps.insert(techscript_runtime::context::Capability::FileSystem);
+    }
+    if policy.allow_net {
+        rt_caps.insert(techscript_runtime::context::Capability::Network);
+    }
+    if policy.allow_env {
+        rt_caps.insert(techscript_runtime::context::Capability::Environment);
+    }
+    if policy.allow_process {
+        rt_caps.insert(techscript_runtime::context::Capability::Process);
+    }
+    let script_args = if perms.script_args.is_empty() {
+        vec![path.to_string_lossy().to_string()]
+    } else {
+        perms.script_args.clone()
+    };
+    pipeline.runtime_config = Some(techscript_runtime::context::RuntimeConfig {
+        capabilities: rt_caps,
+        policy: Some(policy),
+        script_args: Some(script_args),
+        max_steps: perms.max_steps,
+        ..Default::default()
+    });
 
     let opts = PipelineOptions {
         profile,

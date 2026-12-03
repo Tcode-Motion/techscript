@@ -16,6 +16,8 @@ pub struct Parser<'a> {
     pub(crate) dsl_keywords: HashSet<String>,
     /// Sub-block keywords that can contain children (vs bare properties).
     pub(crate) dsl_sub_blocks: HashSet<String>,
+    pub(crate) expr_depth: usize,
+    pub(crate) stmt_depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -27,6 +29,8 @@ impl<'a> Parser<'a> {
             node_id_gen: NodeIdGenerator::new(),
             dsl_keywords: Self::init_dsl_keywords(),
             dsl_sub_blocks: Self::init_dsl_sub_blocks(),
+            expr_depth: 0,
+            stmt_depth: 0,
         }
     }
 
@@ -57,7 +61,6 @@ impl<'a> Parser<'a> {
         s.insert("scene3d".to_string());
         s.insert("model3d".to_string());
         s.insert("model3D".to_string());
-        s.insert("show".to_string());
         s.insert("make".to_string());
         s.insert("model".to_string());
         s.insert("part".to_string());

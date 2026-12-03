@@ -35,6 +35,7 @@ pub enum ErrorCode {
     E0010, // Trailing underscore in number literal (e.g. `42_`)
     E0011, // Empty numeric literal after base prefix (e.g. `0x`)
     E0012, // Invalid digit for numeric base (e.g. `0b102`)
+    E0013, // Integer literal out of 64-bit signed range
     E0021, // Unterminated string literal
 
     // ── Parser Errors (TSE0100 – TSE0299) ────────────────────────────────────
@@ -177,10 +178,23 @@ impl DiagnosticReporter {
         &self.diagnostics
     }
 
-    /// Renders all diagnostics to standard output.
-    pub fn print_diagnostics(&self, _source: &str, _file_name: &str) {
+    /// Renders all diagnostics to standard error with file, line, column, and help hints.
+    pub fn print_diagnostics(&self, source: &str, file_name: &str) {
         for diag in &self.diagnostics {
-            println!("{:?}[{:?}]: {}", diag.level, diag.code, diag.message);
+            let offset = diag.span.start.min(source.len());
+            let prefix = &source[..offset];
+            let line = prefix.bytes().filter(|&b| b == b'\n').count() + 1;
+            let col = prefix
+                .rfind('\n')
+                .map(|p| offset - p)
+                .unwrap_or(offset + 1);
+            eprintln!(
+                "{}:{}:{}: {:?}[{:?}]: {}",
+                file_name, line, col, diag.level, diag.code, diag.message
+            );
+            if let Some(help) = &diag.help {
+                eprintln!("  help: {}", help);
+            }
         }
     }
 }

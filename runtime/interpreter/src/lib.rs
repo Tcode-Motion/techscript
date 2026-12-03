@@ -24,6 +24,14 @@ use techscript_semantic::CheckedProgram;
 
 /// Helper function to evaluate checked programs.
 pub fn interpret(checked: CheckedProgram) -> Result<Value, RuntimeError> {
-    let mut interpreter = Interpreter::new();
+    interpret_with_config(checked, techscript_runtime::RuntimeConfig::default())
+}
+
+/// Helper function to evaluate checked programs with explicit runtime configuration.
+pub fn interpret_with_config(
+    checked: CheckedProgram,
+    config: techscript_runtime::RuntimeConfig,
+) -> Result<Value, RuntimeError> {
+    let mut interpreter = Interpreter::with_config(config);
     interpreter.interpret(&checked.program)
 }

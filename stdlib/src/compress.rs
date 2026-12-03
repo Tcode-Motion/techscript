@@ -74,6 +74,7 @@ impl StdlibRegistry {
                 name: "std.compress".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::FileSystem],
             },
         );
@@ -84,17 +85,10 @@ fn compress_zip(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let src_dir = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&src_dir))?;
+    ctx.config.check_write(std::path::Path::new(&archive_path))?;
     zip_dir(&src_dir, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("ZIP error: {}", e)),
@@ -109,17 +103,10 @@ fn compress_unzip(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let archive_path = args[0].try_into_string()?;
     let dest_dir = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&archive_path))?;
+    ctx.config.check_write(std::path::Path::new(&dest_dir))?;
     unzip_archive(&archive_path, &dest_dir).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("UNZIP error: {}", e)),
@@ -134,17 +121,10 @@ fn compress_tar(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let src_dir = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&src_dir))?;
+    ctx.config.check_write(std::path::Path::new(&archive_path))?;
     tar_dir(&src_dir, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("TAR error: {}", e)),
@@ -159,17 +139,10 @@ fn compress_untar(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let archive_path = args[0].try_into_string()?;
     let dest_dir = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&archive_path))?;
+    ctx.config.check_write(std::path::Path::new(&dest_dir))?;
     untar_archive(&archive_path, &dest_dir).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("UNTAR error: {}", e)),
@@ -184,17 +157,10 @@ fn compress_gzip(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let src_file = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&src_file))?;
+    ctx.config.check_write(std::path::Path::new(&archive_path))?;
     gzip_file(&src_file, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("GZIP error: {}", e)),
@@ -209,17 +175,10 @@ fn compress_gunzip(
     ctx: &mut RuntimeContext,
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
-    if !ctx.config.capabilities.contains(&Capability::FileSystem) {
-        return Err(RuntimeError::new(
-            RuntimeErrorKind::InvalidOperation(
-                "Security policy violation: FileSystem capability is denied".to_string(),
-            ),
-            None,
-            None,
-        ));
-    }
     let archive_path = args[0].try_into_string()?;
     let dest_file = args[1].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&archive_path))?;
+    ctx.config.check_write(std::path::Path::new(&dest_file))?;
     gunzip_archive(&archive_path, &dest_file).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("GUNZIP error: {}", e)),

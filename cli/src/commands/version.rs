@@ -20,7 +20,7 @@ pub fn execute() -> ExitCode {
         "Compiler Driver:          tsc v{}",
         techscript_common::TECHSCRIPT_VERSION
     );
-    println!("Language Standard:        TechScript 2.0.0");
+    println!("Language Standard:        TechScript 2.1.0");
     println!("Bytecode Engine:          v1.0.0 (stack-based VM)");
 
     let llvm_status = if cfg!(feature = "llvm") {

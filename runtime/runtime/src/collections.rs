@@ -3,27 +3,86 @@ use crate::value::RuntimeValue;
 
 /// Retrieves an item from a list value at the specified index, supporting negative indexing.
 pub fn list_get(list: &RuntimeValue, idx: i64) -> Result<RuntimeValue, RuntimeError> {
-    if let RuntimeValue::List { items, .. } = list {
-        let vec = items.borrow();
-        let len = vec.len() as i64;
-        let final_idx = if idx < 0 { len + idx } else { idx };
-        if final_idx < 0 || final_idx >= len {
-            return Err(RuntimeError::new(
-                RuntimeErrorKind::IndexOutOfBounds,
-                None,
-                None,
-            ));
+    match list {
+        RuntimeValue::List { items, .. } => {
+            let vec = items.borrow();
+            let len = vec.len() as i64;
+            let final_idx = if idx < 0 { len + idx } else { idx };
+            if final_idx < 0 || final_idx >= len {
+                return Err(RuntimeError::new(
+                    RuntimeErrorKind::IndexOutOfBounds,
+                    None,
+                    None,
+                ));
+            }
+            Ok(vec[final_idx as usize].clone())
         }
-        Ok(vec[final_idx as usize].clone())
-    } else {
-        Err(RuntimeError::new(
+        RuntimeValue::Str(s) => {
+            let len = s.chars().count() as i64;
+            let final_idx = if idx < 0 { len + idx } else { idx };
+            if final_idx < 0 || final_idx >= len {
+                return Err(RuntimeError::new(
+                    RuntimeErrorKind::IndexOutOfBounds,
+                    None,
+                    None,
+                ));
+            }
+            let ch = s.chars().nth(final_idx as usize).ok_or_else(|| {
+                RuntimeError::new(RuntimeErrorKind::IndexOutOfBounds, None, None)
+            })?;
+            Ok(RuntimeValue::Str(ch.to_string()))
+        }
+        _ => Err(RuntimeError::new(
             RuntimeErrorKind::TypeMismatch {
-                expected: "list".to_string(),
+                expected: "list or str".to_string(),
                 found: list.runtime_type().to_string(),
             },
             None,
             None,
-        ))
+        )),
+    }
+}
+
+/// Slices a string or list using a list of integer indices (e.g. from a range `a..b`).
+pub fn slice_get(base: &RuntimeValue, indices: &[RuntimeValue]) -> Result<RuntimeValue, RuntimeError> {
+    match base {
+        RuntimeValue::Str(s) => {
+            let chars: Vec<char> = s.chars().collect();
+            let len = chars.len() as i64;
+            let mut out = String::with_capacity(indices.len());
+            for iv in indices {
+                let idx = iv.try_into_int()?;
+                let final_idx = if idx < 0 { len + idx } else { idx };
+                if final_idx >= 0 && final_idx < len {
+                    out.push(chars[final_idx as usize]);
+                }
+            }
+            Ok(RuntimeValue::Str(out))
+        }
+        RuntimeValue::List { items, .. } => {
+            let vec = items.borrow();
+            let len = vec.len() as i64;
+            let mut out = Vec::with_capacity(indices.len());
+            for iv in indices {
+                let idx = iv.try_into_int()?;
+                let final_idx = if idx < 0 { len + idx } else { idx };
+                if final_idx >= 0 && final_idx < len {
+                    out.push(vec[final_idx as usize].clone());
+                }
+            }
+            Ok(RuntimeValue::List {
+                items: std::rc::Rc::new(std::cell::RefCell::new(out)),
+                is_const: false,
+            })
+        }
+        _ => Err(RuntimeError::new(
+            RuntimeErrorKind::TypeMismatch {
+                expected: "list or str".to_string(),
+                found: base.runtime_type().to_string(),
+            },
+            None,
+            None,
+        )),
     }
 }
 
@@ -83,7 +142,10 @@ pub fn map_get(map: &RuntimeValue, key: &str) -> Result<RuntimeValue, RuntimeErr
 
 /// Inserts or updates an entry in a map value, checking mutability.
 pub fn map_set(map: &RuntimeValue, key: String, val: RuntimeValue) -> Result<(), RuntimeError> {
-    if let RuntimeValue::Map { entries, is_const } = map {
+    if let RuntimeValue::Map {
+        entries, is_const, ..
+    } = map
+    {
         if *is_const {
             return Err(RuntimeError::new(
                 RuntimeErrorKind::InvalidOperation("Cannot mutate const map".to_string()),

@@ -210,6 +210,7 @@ impl StdlibRegistry {
                 name: "std.string".to_string(),
                 version: "1.0.0".to_string(),
                 exports: exports.clone(),
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -220,6 +221,7 @@ impl StdlibRegistry {
                 name: "std.strings".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

@@ -51,6 +51,7 @@ impl StdlibRegistry {
                 name: "std.net".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: vec![Capability::Network],
             },
         );

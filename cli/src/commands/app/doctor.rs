@@ -8,6 +8,32 @@ use colored::Colorize;
 use std::path::Path;
 use std::process::Command;
 
+/// Verifies required toolchain prerequisites before running an AppForge build.
+pub fn verify_prerequisites(platform: &str) -> Result<(), String> {
+    let p = platform.to_lowercase();
+    if Command::new("cargo").arg("--version").output().is_err() {
+        return Err(
+            "Rust toolchain (`cargo`) not found in PATH. Install Rust via https://rustup.rs and run `tsc app doctor`."
+                .to_string(),
+        );
+    }
+    if p == "android" {
+        if Command::new("javac").arg("-version").output().is_err() {
+            return Err(
+                "Java Development Kit (`javac`) not found in PATH. Android builds require JDK 17 or 21. Run `tsc app doctor` for details."
+                    .to_string(),
+            );
+        }
+        if let Err(e) = resolve_android_home() {
+            return Err(format!(
+                "Android SDK not configured ({}). Set ANDROID_HOME or run `tsc app doctor`.",
+                e
+            ));
+        }
+    }
+    Ok(())
+}
+
 pub fn execute(fix: bool) -> ExitCode {
     println!(
         "{}",

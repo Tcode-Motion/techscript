@@ -9,6 +9,19 @@ use colored::Colorize;
 use std::path::PathBuf;
 
 pub fn run() {
+    let handle = std::thread::Builder::new()
+        .stack_size(8 * 1024 * 1024)
+        .spawn(run_inner);
+    if let Ok(h) = handle {
+        if h.join().is_err() {
+            std::process::exit(1);
+        }
+    } else {
+        run_inner();
+    }
+}
+
+fn run_inner() {
     // 1. Setup crash recovery build/ folder path
     let current_dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let build_dir = current_dir.join("build");
@@ -165,13 +178,38 @@ pub fn run() {
             show_return,
             debug,
             double_click,
+            allow_read,
+            allow_read_path,
+            allow_write,
+            allow_write_path,
+            allow_net,
+            allow_env,
+            allow_run,
+            allow_all,
+            max_steps,
+            args,
         } => {
             let prof = if *release {
                 Some("release")
             } else {
                 profile.as_deref()
             };
-            crate::commands::run::execute(
+            let mut script_args = Vec::with_capacity(1 + args.len());
+            script_args.push(file.clone());
+            script_args.extend(args.iter().cloned());
+            let perms = crate::commands::run::RunPermissions {
+                allow_read: *allow_read,
+                allow_read_path: allow_read_path.clone(),
+                allow_write: *allow_write,
+                allow_write_path: allow_write_path.clone(),
+                allow_net: *allow_net,
+                allow_env: *allow_env,
+                allow_run: *allow_run,
+                allow_all: *allow_all,
+                max_steps: *max_steps,
+                script_args,
+            };
+            crate::commands::run::execute_with_perms(
                 file,
                 prof,
                 backend.as_deref(),
@@ -182,6 +220,7 @@ pub fn run() {
                 *show_return,
                 *debug,
                 *double_click,
+                perms,
             )
         }
         Commands::Build {
@@ -207,7 +246,7 @@ pub fn run() {
             )
         }
         Commands::Check { file, watch } => crate::commands::check::execute(file.as_deref(), *watch),
-        Commands::Fmt { path } => crate::commands::fmt::execute(path.as_deref()),
+        Commands::Fmt { path, check } => crate::commands::fmt::execute(path.as_deref(), *check),
         Commands::Lint { path, fix } => crate::commands::lint::execute(path.as_deref(), *fix),
         Commands::Migrate { path } => crate::commands::migrate::execute(path.as_deref()),
         Commands::Clean { all } => crate::commands::clean::execute(*all),
@@ -224,7 +263,9 @@ pub fn run() {
         Commands::Dev { file, port } => crate::commands::dev::execute(file.as_deref(), *port),
         Commands::Routes { file } => crate::commands::routes::execute(file.as_deref()),
         Commands::Deploy { target } => crate::commands::deploy::execute(target.as_deref()),
-        Commands::Doc { path } => crate::commands::doc::execute(path.as_deref()),
+        Commands::Doc { path, stdlib } => {
+            crate::commands::doc::execute_with_options(path.as_deref(), *stdlib)
+        }
         Commands::Test {
             dir,
             filter,
@@ -247,7 +288,9 @@ pub fn run() {
         Commands::EmitLlvm { file } => crate::commands::emit::emit_llvm(file),
         Commands::EmitAsm { file } => crate::commands::emit::emit_asm(file),
         Commands::EmitObj { file } => crate::commands::emit::emit_obj(file),
-        Commands::Benchmark => crate::commands::benchmark::execute(),
+        Commands::Benchmark { code, iterations } => {
+            crate::commands::benchmark::execute(code.as_deref(), *iterations)
+        }
         Commands::Completion { shell } => crate::commands::completion::execute(shell),
         Commands::Examples => crate::commands::examples::execute(),
         Commands::Docs { section } => crate::commands::docs::execute(section.as_deref()),

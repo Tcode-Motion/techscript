@@ -107,6 +107,23 @@ pub enum Op {
         properties: Vec<(String, Option<Value>)>,
         children: Vec<Value>,
     },
+    /// Allocate a mutable upvalue cell initialized with `Value`.
+    AllocCell(Value),
+    /// Load inner value from a mutable upvalue cell.
+    LoadCell(Value),
+    /// Store `value` into a mutable upvalue cell `cell`.
+    StoreCell { cell: Value, value: Value },
+    /// Load value from current frame's upvalue slot `index`.
+    LoadUpvalue(u32),
+    /// Store `value` into current frame's upvalue slot `index`.
+    StoreUpvalue { index: u32, value: Value },
+    /// Load the raw upvalue cell from current frame's upvalue slot `index` (for forwarding to nested closures).
+    LoadUpvalueCell(u32),
+    /// Create a closure binding `func_name` with captured upvalue cells.
+    MakeClosure {
+        func_name: String,
+        captures: Vec<Value>,
+    },
     /// No operation.
     NoOp,
 }

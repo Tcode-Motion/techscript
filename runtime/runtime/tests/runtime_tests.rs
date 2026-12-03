@@ -141,6 +141,7 @@ fn test_list_and_map_mutations() {
     let map_val = RuntimeValue::Map {
         entries: Rc::new(RefCell::new(IndexMap::new())),
         is_const: false,
+                module_name: None,
     };
     map_set(
         &map_val,
@@ -159,8 +160,9 @@ fn test_native_functions_dispatch() {
     let config = RuntimeConfig::default();
     let mut ctx = RuntimeContext::new(config);
 
-    let len_func = ctx.registry.lookup("len").unwrap();
-    assert_eq!(len_func.name(), "len");
+    let len_func = ctx.registry.lookup("length").unwrap();
+    assert!(ctx.registry.lookup("len").is_none());
+    assert_eq!(len_func.name(), "length");
     assert_eq!(len_func.arity(), 1);
 
     let list_val = RuntimeValue::List {
@@ -181,6 +183,10 @@ fn test_assertion_errors() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: std::collections::HashSet::new(),
+        policy: None,
+        script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

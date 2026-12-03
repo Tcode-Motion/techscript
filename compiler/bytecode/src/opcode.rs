@@ -67,11 +67,24 @@ pub enum Opcode {
     LoadUpvalue,
     StoreUpvalue,
     CloseUpvalue,
+    AllocCell,
+    LoadCell,
+    StoreCell,
+    MakeClosure,
 
     // ── Exceptions ──────────────────────────────────────────────────────────
     Throw,
     Try,
     EndTry,
+
+    // ── Superinstructions (P1/D1 VM Tuning) ─────────────────────────────────
+    IncLocalInt,
+    LoadLocalAdd,
+    LessJumpIfFalse,
+    IncGlobalInt,
+    LoadGlobalAdd,
+    LoadGlobalLessConstJumpIfFalse,
+    AddGlobalToGlobal,
 
     // ── Miscellaneous ───────────────────────────────────────────────────────
     NoOp,
@@ -129,10 +142,22 @@ impl Opcode {
             Opcode::LoadUpvalue => 1,
             Opcode::StoreUpvalue => -1,
             Opcode::CloseUpvalue => 0,
+            Opcode::AllocCell => 0,
+            Opcode::LoadCell => 0,
+            Opcode::StoreCell => -2,
+            Opcode::MakeClosure => 1,
 
             Opcode::Throw => -1,
             Opcode::Try => 0,
             Opcode::EndTry => 0,
+
+            Opcode::IncLocalInt => 0,
+            Opcode::LoadLocalAdd => 0,
+            Opcode::LessJumpIfFalse => -2,
+            Opcode::IncGlobalInt => 0,
+            Opcode::LoadGlobalAdd => 0,
+            Opcode::LoadGlobalLessConstJumpIfFalse => 0,
+            Opcode::AddGlobalToGlobal => 0,
 
             Opcode::NoOp => 0,
         }

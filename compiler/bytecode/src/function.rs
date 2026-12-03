@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 pub struct BytecodeFunction {
     pub name: String,
     pub param_count: u32,
+    pub min_arity: u32,
     pub local_count: u32,
     pub max_stack_size: u32,
     pub chunk: Chunk,
@@ -21,6 +22,7 @@ impl BytecodeFunction {
         Self {
             name,
             param_count,
+            min_arity: param_count,
             local_count: 0,
             max_stack_size: 0,
             chunk: Chunk::new(),

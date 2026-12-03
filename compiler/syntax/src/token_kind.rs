@@ -141,11 +141,11 @@ pub enum TokenKind {
     Return,
     /// `model` → `class` (deprecated TSW1013)
     Model,
-    /// `if` → `when` (deprecated TSW1007)
+    /// `if` — canonical conditional branch
     If,
-    /// `elif` → `else when` (deprecated TSW1007)
+    /// `elif` — conditional else-if branch
     Elif,
-    /// `while` → `repeat` (deprecated TSW1008)
+    /// `while` — canonical while loop
     While,
     /// `import` → `use` (deprecated TSW1009)
     Import,
@@ -849,9 +849,9 @@ pub fn lookup_keyword(lexeme: &str) -> Option<TokenKind> {
         "make" => Some(TokenKind::Make),         // TSW1001 → plain assignment
         "return" => Some(TokenKind::Return),     // TSW1003 → send
         "model" => Some(TokenKind::Model),       // TSW1013 → class
-        "if" => Some(TokenKind::If),             // TSW1007 → when
-        "elif" => Some(TokenKind::Elif),         // TSW1007 → else when
-        "while" => Some(TokenKind::While),       // TSW1008 → repeat
+        "if" => Some(TokenKind::If),
+        "elif" => Some(TokenKind::Elif),
+        "while" => Some(TokenKind::While),
         "import" => Some(TokenKind::Import),     // TSW1009 → use
         "from" => Some(TokenKind::From),         // TSW1009 → use
         "let" => Some(TokenKind::Let),           // TSW1001 → plain assignment

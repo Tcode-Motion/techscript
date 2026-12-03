@@ -35,6 +35,7 @@ impl StdlibRegistry {
                 name: "std.debug".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

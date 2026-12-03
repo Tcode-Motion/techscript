@@ -190,6 +190,18 @@ impl LivenessAnalysis {
             techscript_ir::Op::Cast { value, .. } => add_val(value),
             techscript_ir::Op::Try { .. } | techscript_ir::Op::EndTry => {}
             techscript_ir::Op::MakeDslBlock { .. } => {}
+            techscript_ir::Op::AllocCell(v) | techscript_ir::Op::LoadCell(v) => add_val(v),
+            techscript_ir::Op::StoreCell { cell, value } => {
+                add_val(cell);
+                add_val(value);
+            }
+            techscript_ir::Op::StoreUpvalue { value, .. } => add_val(value),
+            techscript_ir::Op::MakeClosure { captures, .. } => {
+                for c in captures {
+                    add_val(c);
+                }
+            }
+            techscript_ir::Op::LoadUpvalue(_) | techscript_ir::Op::LoadUpvalueCell(_) => {}
             techscript_ir::Op::NoOp => {}
         }
         result

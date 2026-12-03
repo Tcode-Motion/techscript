@@ -573,6 +573,18 @@ impl<'a> Lexer<'a> {
                     return Ok(());
                 }
 
+                if remaining.starts_with("{{") {
+                    text_buf.push('{');
+                    self.pos += 2;
+                    continue;
+                }
+
+                if remaining.starts_with("}}") {
+                    text_buf.push('}');
+                    self.pos += 2;
+                    continue;
+                }
+
                 if remaining.starts_with('{') {
                     if text_buf.ends_with('\\') {
                         // Escaped brace `\{` -> literal `{`
@@ -621,6 +633,10 @@ impl<'a> Lexer<'a> {
                             ErrorCode::E0021,
                             "Unterminated expression brace inside f-string".to_string(),
                             span,
+                        )
+                        .with_help(
+                            "To include a literal brace in a string, escape it as `\\{` or `{{`."
+                                .to_string(),
                         );
                         reporter.report(diag);
                         return Err(());
@@ -690,9 +706,13 @@ impl<'a> Lexer<'a> {
                         return Err(());
                     }
                     let next_c = remaining.chars().nth(1).unwrap();
-                    text_buf.push('\\');
-                    text_buf.push(next_c);
-                    self.pos += 2;
+                    if next_c == '{' || next_c == '}' {
+                        text_buf.push(next_c);
+                    } else {
+                        text_buf.push('\\');
+                        text_buf.push(next_c);
+                    }
+                    self.pos += 1 + next_c.len_utf8();
                 } else {
                     text_buf.push(c);
                     self.pos += c.len_utf8();
@@ -791,9 +811,30 @@ impl<'a> Lexer<'a> {
                 continue;
             }
 
-            if remaining.starts_with("f\"") {
+            let is_fstring_prefix = remaining.starts_with("f\"") || remaining.starts_with("$\"");
+            let contains_interpolation = if remaining.starts_with('"') && !is_fstring_prefix {
+                let mut in_escape = false;
+                let mut found = false;
+                for c in remaining[1..].chars() {
+                    if in_escape {
+                        in_escape = false;
+                    } else if c == '\\' {
+                        in_escape = true;
+                    } else if c == '"' {
+                        break;
+                    } else if c == '{' {
+                        found = true;
+                        break;
+                    }
+                }
+                found
+            } else {
+                false
+            };
+
+            if is_fstring_prefix || contains_interpolation {
                 if self.scan_string(true, reporter).is_err() {
-                    self.pos += 2; // skip start of f-string
+                    self.pos += if is_fstring_prefix { 2 } else { 1 };
                 }
                 continue;
             } else if remaining.starts_with('"') {

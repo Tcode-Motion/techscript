@@ -1,10 +1,10 @@
-# Maps in TechScript
+﻿# Maps in TechScript
 
 Maps (also known as dictionaries or hash maps) are collections of key-value pairs.
 
 ---
 
-## 🏗️ Initialization
+## ðŸ—ï¸ Initialization
 Declare maps using curly braces:
 
 ```txs
@@ -17,7 +17,7 @@ user = {
 
 ---
 
-## 🧬 Elements Access & Modifications
+## ðŸ§¬ Elements Access & Modifications
 
 ### Retrieval & Assignment
 Access values using keys:
@@ -30,7 +30,7 @@ user["role"] = "admin" # Insert new key
 
 ---
 
-## 🔁 Iteration
+## ðŸ” Iteration
 Iterate over all keys:
 
 ```txs
@@ -41,12 +41,12 @@ end
 
 ---
 
-## 📏 Properties
+## ðŸ“ Properties
 
 ### Length
 Retrieve the number of key-value pairs in a map:
 ```txs
-say len(user) # 4
+say length(user) # 4
 ```
 
 ### Containment

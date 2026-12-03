@@ -4,4 +4,4 @@
 fruits is ["apple", "banana", "cherry"]
 say "First fruit: {fruits[0]}"
 say "Second fruit: {fruits[1]}"
-say "Total fruits: {len(fruits)}"
+say "Total fruits: {length(fruits)}"

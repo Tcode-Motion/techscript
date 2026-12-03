@@ -72,6 +72,7 @@ impl StdlibRegistry {
                 name: "std.graphics".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );
@@ -86,7 +87,7 @@ fn create_canvas(
     let h = args[1].try_into_int()? as u32;
 
     let img = RgbaImage::new(w, h);
-    let handle = ctx.resources.borrow_mut().insert(RefCell::new(img));
+    let handle = ctx.resources.lock().unwrap().insert(RefCell::new(img));
     Ok(RuntimeValue::Int(handle as i64))
 }
 
@@ -103,7 +104,7 @@ fn draw_rect(
 
     let color = parse_color(&color_hex);
 
-    let resources = ctx.resources.borrow();
+    let resources = ctx.resources.lock().unwrap();
     let img_cell = resources.get::<RefCell<RgbaImage>>(handle).ok_or_else(|| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!(
@@ -139,7 +140,7 @@ fn draw_circle(
 
     let color = parse_color(&color_hex);
 
-    let resources = ctx.resources.borrow();
+    let resources = ctx.resources.lock().unwrap();
     let img_cell = resources.get::<RefCell<RgbaImage>>(handle).ok_or_else(|| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!(
@@ -180,7 +181,7 @@ fn draw_line(
 
     let color = parse_color(&color_hex);
 
-    let resources = ctx.resources.borrow();
+    let resources = ctx.resources.lock().unwrap();
     let img_cell = resources.get::<RefCell<RgbaImage>>(handle).ok_or_else(|| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!(
@@ -241,7 +242,7 @@ fn save_image_with_format(
     let handle = args[0].try_into_int()? as u32;
     let path = args[1].try_into_string()?;
 
-    let resources = ctx.resources.borrow();
+    let resources = ctx.resources.lock().unwrap();
     let img_cell = resources.get::<RefCell<RgbaImage>>(handle).ok_or_else(|| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!(

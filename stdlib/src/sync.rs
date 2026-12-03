@@ -3,8 +3,11 @@ use indexmap::IndexMap;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::{Condvar, Mutex};
-use techscript_runtime::{error::RuntimeError, value::RuntimeValue};
+use std::sync::{Arc, Condvar, Mutex};
+use techscript_runtime::{
+    error::{RuntimeError, RuntimeErrorKind},
+    value::{RuntimeValue, SharedValue},
+};
 
 pub struct ScriptMutex {
     locked: Mutex<bool>,
@@ -39,13 +42,14 @@ fn make_mutex_fn() -> Rc<dyn techscript_runtime::function::Callable> {
         name: "make_mutex".to_string(),
         arity: 0,
         callback: |ctx, _args| {
-            let mutex = ScriptMutex::new();
-            let handle_id = ctx.resources.borrow_mut().insert(mutex);
+            let mutex = Arc::new(ScriptMutex::new());
+            let handle_id = ctx.resources.lock().unwrap().insert(mutex);
             let mut map = IndexMap::new();
             map.insert("_handle".to_string(), RuntimeValue::Int(handle_id as i64));
             Ok(RuntimeValue::Map {
                 entries: Rc::new(RefCell::new(map)),
                 is_const: false,
+                module_name: None,
             })
         },
     })
@@ -63,8 +67,11 @@ fn mutex_lock_fn() -> Rc<dyn techscript_runtime::function::Callable> {
                     .cloned()
                     .unwrap_or(RuntimeValue::Null)
                     .try_into_int()? as u32;
-                let resources = ctx.resources.borrow();
-                if let Some(mutex) = resources.get::<ScriptMutex>(handle_id) {
+                let mutex = {
+                    let resources = ctx.resources.lock().unwrap();
+                    resources.get::<Arc<ScriptMutex>>(handle_id).cloned()
+                };
+                if let Some(mutex) = mutex {
                     mutex.lock();
                 }
             }
@@ -85,12 +92,121 @@ fn mutex_unlock_fn() -> Rc<dyn techscript_runtime::function::Callable> {
                     .cloned()
                     .unwrap_or(RuntimeValue::Null)
                     .try_into_int()? as u32;
-                let resources = ctx.resources.borrow();
-                if let Some(mutex) = resources.get::<ScriptMutex>(handle_id) {
+                let mutex = {
+                    let resources = ctx.resources.lock().unwrap();
+                    resources.get::<Arc<ScriptMutex>>(handle_id).cloned()
+                };
+                if let Some(mutex) = mutex {
                     mutex.unlock();
                 }
             }
             Ok(RuntimeValue::Null)
+        },
+    })
+}
+
+fn shared_new_fn() -> Rc<dyn techscript_runtime::function::Callable> {
+    Rc::new(StdFunction {
+        name: "shared".to_string(),
+        arity: 1,
+        callback: |_ctx, args| {
+            let sv = SharedValue::from_runtime(&args[0])?;
+            Ok(RuntimeValue::Shared(Arc::new(Mutex::new(sv))))
+        },
+    })
+}
+
+fn shared_get_fn() -> Rc<dyn techscript_runtime::function::Callable> {
+    Rc::new(StdFunction {
+        name: "shared_get".to_string(),
+        arity: 1,
+        callback: |_ctx, args| match &args[0] {
+            RuntimeValue::Shared(arc) => Ok(arc.lock().unwrap().into_runtime()),
+            other => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "shared".to_string(),
+                    found: other.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
+        },
+    })
+}
+
+fn shared_set_fn() -> Rc<dyn techscript_runtime::function::Callable> {
+    Rc::new(StdFunction {
+        name: "shared_set".to_string(),
+        arity: 2,
+        callback: |_ctx, args| match &args[0] {
+            RuntimeValue::Shared(arc) => {
+                let sv = SharedValue::from_runtime(&args[1])?;
+                *arc.lock().unwrap() = sv;
+                Ok(RuntimeValue::Null)
+            }
+            other => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "shared".to_string(),
+                    found: other.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
+        },
+    })
+}
+
+fn shared_add_fn() -> Rc<dyn techscript_runtime::function::Callable> {
+    Rc::new(StdFunction {
+        name: "shared_add".to_string(),
+        arity: 2,
+        callback: |_ctx, args| match &args[0] {
+            RuntimeValue::Shared(arc) => {
+                let mut guard = arc.lock().unwrap();
+                match (&mut *guard, &args[1]) {
+                    (SharedValue::Int(cur), RuntimeValue::Int(delta)) => {
+                        *cur = cur.checked_add(*delta).ok_or_else(|| {
+                            RuntimeError::new(
+                                RuntimeErrorKind::InvalidOperation(
+                                    "Integer overflow in shared_add".to_string(),
+                                ),
+                                None,
+                                None,
+                            )
+                        })?;
+                        Ok(RuntimeValue::Int(*cur))
+                    }
+                    (SharedValue::Float(cur), RuntimeValue::Float(delta)) => {
+                        *cur += *delta;
+                        Ok(RuntimeValue::Float(*cur))
+                    }
+                    (SharedValue::Float(cur), RuntimeValue::Int(delta)) => {
+                        *cur += *delta as f64;
+                        Ok(RuntimeValue::Float(*cur))
+                    }
+                    (SharedValue::Int(cur), RuntimeValue::Float(delta)) => {
+                        let next = *cur as f64 + *delta;
+                        *guard = SharedValue::Float(next);
+                        Ok(RuntimeValue::Float(next))
+                    }
+                    _ => Err(RuntimeError::new(
+                        RuntimeErrorKind::TypeMismatch {
+                            expected: "numeric shared value and numeric delta".to_string(),
+                            found: args[1].runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    )),
+                }
+            }
+            other => Err(RuntimeError::new(
+                RuntimeErrorKind::TypeMismatch {
+                    expected: "shared".to_string(),
+                    found: other.runtime_type().to_string(),
+                },
+                None,
+                None,
+            )),
         },
     })
 }
@@ -103,6 +219,10 @@ impl StdlibRegistry {
         exports.insert("make_mutex".to_string(), make_mutex_fn());
         exports.insert("mutex_lock".to_string(), mutex_lock_fn());
         exports.insert("mutex_unlock".to_string(), mutex_unlock_fn());
+        exports.insert("shared".to_string(), shared_new_fn());
+        exports.insert("shared_get".to_string(), shared_get_fn());
+        exports.insert("shared_set".to_string(), shared_set_fn());
+        exports.insert("shared_add".to_string(), shared_add_fn());
 
         self.register_module(
             "std.sync",
@@ -110,6 +230,7 @@ impl StdlibRegistry {
                 name: "std.sync".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
+                constants: HashMap::new(),
                 required_capabilities: Vec::new(),
             },
         );

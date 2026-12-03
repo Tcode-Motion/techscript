@@ -14,7 +14,8 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "connect".to_string(),
                 arity: 2,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
+                    ctx.config.check_net()?;
                     let host = match &args[0] {
                         RuntimeValue::Str(s) => s.clone(),
                         _ => {
@@ -61,7 +62,8 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "listen".to_string(),
                 arity: 1,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
+                    ctx.config.check_net()?;
                     let port = match &args[0] {
                         RuntimeValue::Int(n) => *n as u16,
                         _ => {
@@ -96,7 +98,8 @@ impl StdlibRegistry {
                 name: "std.socket".to_string(),
                 version: "1.0.0".to_string(),
                 exports,
-                required_capabilities: Vec::new(),
+                constants: HashMap::new(),
+                required_capabilities: vec![techscript_runtime::context::Capability::Network],
             },
         );
     }

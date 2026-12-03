@@ -1,6 +1,6 @@
 [package]
 name = "techscript_builtins"
-version = "2.4.0"
+version = "2.4.1"
 license = "Apache-2.0"
 edition = "2021"
 description = "Pre-registered core functions (say, ask, len) for TechScript 2.0"

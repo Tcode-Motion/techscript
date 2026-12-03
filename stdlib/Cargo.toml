@@ -1,6 +1,6 @@
 [package]
 name = "techscript_stdlib"
-version = "2.4.0"
+version = "2.4.1"
 license = "Apache-2.0"
 edition = "2021"
 description = "Extended modular libraries (io, math, string, file, web) for TechScript 2.0"

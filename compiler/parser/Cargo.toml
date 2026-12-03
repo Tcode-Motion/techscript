@@ -1,6 +1,6 @@
 [package]
 name = "techscript_parser"
-version = "2.4.0"
+version = "2.4.1"
 license = "Apache-2.0"
 edition = "2021"
 description = "AST builder utilizing recursive descent for statements and Pratt Parser for expressions for TechScript 2.0"

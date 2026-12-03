@@ -1,6 +1,6 @@
 [package]
 name = "techscript_module_resolver"
-version = "2.4.0"
+version = "2.4.1"
 license = "Apache-2.0"
 edition = "2021"
 description = "decoupled module resolver interface and stdlib-aware resolution paths"

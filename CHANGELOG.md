@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.1] — 2026-12-03 — **TechScript 2.4.1 - Cross-Thread Sharing, Hidden-Flaw Hunt & VM Speed**
+
+> **Release Tag:** `v2.4.1`  
+> **Release Name:** `TechScript 2.4.1 - Cross-Thread Sharing, Hidden-Flaw Hunt & VM Speed`  
+> **License:** Apache License 2.0  
+
+### Fixed
+
+- **Release Workflow Encoding**: Replaced mojibake UTF-8 punctuation in `.github/workflows/release.yml` with clean ASCII so GitHub release titles and descriptions render properly across all platforms.
+
+---
+
 ## [2.4.0] — 2026-12-03 — **TechScript 2.4.0 — Cross-Thread Sharing, Hidden-Flaw Hunt & VM Performance**
 
 > **Release Tag:** `v2.4.0`  

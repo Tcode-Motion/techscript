@@ -63,6 +63,14 @@ pub enum SharedValue {
 
 impl SharedValue {
     pub fn from_runtime(val: &RuntimeValue) -> Result<Self, RuntimeError> {
+        let mut visited = std::collections::HashSet::new();
+        Self::from_runtime_inner(val, &mut visited)
+    }
+
+    fn from_runtime_inner(
+        val: &RuntimeValue,
+        visited: &mut std::collections::HashSet<usize>,
+    ) -> Result<Self, RuntimeError> {
         match val {
             RuntimeValue::Null => Ok(Self::Null),
             RuntimeValue::Bool(b) => Ok(Self::Bool(*b)),
@@ -70,19 +78,44 @@ impl SharedValue {
             RuntimeValue::Float(f) => Ok(Self::Float(*f)),
             RuntimeValue::Str(s) => Ok(Self::Str(s.clone())),
             RuntimeValue::List { items, .. } => {
-                let converted: Result<Vec<Self>, _> =
-                    items.borrow().iter().map(Self::from_runtime).collect();
+                let ptr = Rc::as_ptr(items) as usize;
+                if !visited.insert(ptr) {
+                    return Err(RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation(
+                            "Cannot share cyclic list across threads".to_string(),
+                        ),
+                        None,
+                        None,
+                    ));
+                }
+                let converted: Result<Vec<Self>, _> = items
+                    .borrow()
+                    .iter()
+                    .map(|v| Self::from_runtime_inner(v, visited))
+                    .collect();
+                visited.remove(&ptr);
                 Ok(Self::List(converted?))
             }
             RuntimeValue::Map { entries, .. } => {
+                let ptr = Rc::as_ptr(entries) as usize;
+                if !visited.insert(ptr) {
+                    return Err(RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation(
+                            "Cannot share cyclic map across threads".to_string(),
+                        ),
+                        None,
+                        None,
+                    ));
+                }
                 let mut converted = Vec::with_capacity(entries.borrow().len());
                 for (k, v) in entries.borrow().iter() {
-                    converted.push((k.clone(), Self::from_runtime(v)?));
+                    converted.push((k.clone(), Self::from_runtime_inner(v, visited)?));
                 }
+                visited.remove(&ptr);
                 Ok(Self::Map(converted))
             }
             RuntimeValue::Shared(arc) => Ok(Self::Shared(Arc::clone(arc))),
-            RuntimeValue::Upvalue(cell) => Self::from_runtime(&cell.borrow()),
+            RuntimeValue::Upvalue(cell) => Self::from_runtime_inner(&cell.borrow(), visited),
             other => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
                     expected: "sendable value (null, bool, int, float, string, list, map, or shared)"
@@ -412,8 +445,8 @@ pub fn eq_int_float(i: i64, f: f64) -> bool {
     cmp_int_float(i, f) == Some(std::cmp::Ordering::Equal)
 }
 
-impl PartialEq for RuntimeValue {
-    fn eq(&self, other: &Self) -> bool {
+impl RuntimeValue {
+    fn eq_with_visited(&self, other: &Self, visited: &mut std::collections::HashSet<(usize, usize)>) -> bool {
         match (self, other) {
             (Self::Null, Self::Null) => true,
             (Self::Bool(b1), Self::Bool(b2)) => b1 == b2,
@@ -422,7 +455,13 @@ impl PartialEq for RuntimeValue {
             (Self::Int(i), Self::Float(f)) => eq_int_float(*i, *f),
             (Self::Float(f), Self::Int(i)) => eq_int_float(*i, *f),
             (Self::Str(s1), Self::Str(s2)) => s1 == s2,
-            (Self::Tuple(t1), Self::Tuple(t2)) => t1 == t2,
+            (Self::Tuple(t1), Self::Tuple(t2)) => {
+                t1.len() == t2.len()
+                    && t1
+                        .iter()
+                        .zip(t2.iter())
+                        .all(|(a, b)| a.eq_with_visited(b, visited))
+            }
             (
                 Self::EnumVariant {
                     name: n1,
@@ -432,18 +471,80 @@ impl PartialEq for RuntimeValue {
                     name: n2,
                     payload: p2,
                 },
-            ) => n1 == n2 && p1 == p2,
+            ) => {
+                n1 == n2
+                    && match (p1, p2) {
+                        (None, None) => true,
+                        (Some(a), Some(b)) => {
+                            a.len() == b.len()
+                                && a.iter().zip(b.iter()).all(|(x, y)| x.eq_with_visited(y, visited))
+                        }
+                        _ => false,
+                    }
+            }
             (Self::List { items: i1, .. }, Self::List { items: i2, .. }) => {
-                *i1.borrow() == *i2.borrow()
+                if Rc::ptr_eq(i1, i2) {
+                    return true;
+                }
+                let pair = (Rc::as_ptr(i1) as usize, Rc::as_ptr(i2) as usize);
+                if !visited.insert(pair) {
+                    return true;
+                }
+                let b1 = i1.borrow();
+                let b2 = i2.borrow();
+                let res = b1.len() == b2.len()
+                    && b1
+                        .iter()
+                        .zip(b2.iter())
+                        .all(|(a, b)| a.eq_with_visited(b, visited));
+                visited.remove(&pair);
+                res
             }
             (Self::Map { entries: e1, .. }, Self::Map { entries: e2, .. }) => {
-                *e1.borrow() == *e2.borrow()
+                if Rc::ptr_eq(e1, e2) {
+                    return true;
+                }
+                let pair = (Rc::as_ptr(e1) as usize, Rc::as_ptr(e2) as usize);
+                if !visited.insert(pair) {
+                    return true;
+                }
+                let b1 = e1.borrow();
+                let b2 = e2.borrow();
+                let res = b1.len() == b2.len()
+                    && b1.iter().all(|(k, v1)| {
+                        b2.get(k)
+                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
+                    });
+                visited.remove(&pair);
+                res
             }
             (Self::StructInstance(s1), Self::StructInstance(s2)) => {
-                s1.borrow().name == s2.borrow().name && s1.borrow().fields == s2.borrow().fields
+                if Rc::ptr_eq(s1, s2) {
+                    return true;
+                }
+                let b1 = s1.borrow();
+                let b2 = s2.borrow();
+                b1.name == b2.name
+                    && b1.fields.len() == b2.fields.len()
+                    && b1.fields.iter().all(|(k, v1)| {
+                        b2.fields
+                            .get(k)
+                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
+                    })
             }
             (Self::ModelInstance(m1), Self::ModelInstance(m2)) => {
-                m1.borrow().name == m2.borrow().name && m1.borrow().fields == m2.borrow().fields
+                if Rc::ptr_eq(m1, m2) {
+                    return true;
+                }
+                let b1 = m1.borrow();
+                let b2 = m2.borrow();
+                b1.name == b2.name
+                    && b1.fields.len() == b2.fields.len()
+                    && b1.fields.iter().all(|(k, v1)| {
+                        b2.fields
+                            .get(k)
+                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
+                    })
             }
             (Self::Function(f1), Self::Function(f2)) => Rc::ptr_eq(f1, f2),
             (
@@ -461,6 +562,13 @@ impl PartialEq for RuntimeValue {
             (Self::Shared(s1), Self::Shared(s2)) => Arc::ptr_eq(s1, s2),
             _ => false,
         }
+    }
+}
+
+impl PartialEq for RuntimeValue {
+    fn eq(&self, other: &Self) -> bool {
+        let mut visited = std::collections::HashSet::new();
+        self.eq_with_visited(other, &mut visited)
     }
 }
 
@@ -519,8 +627,8 @@ impl fmt::Debug for RuntimeValue {
     }
 }
 
-impl fmt::Display for RuntimeValue {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl RuntimeValue {
+    fn fmt_with_visited(&self, f: &mut fmt::Formatter<'_>, visited: &mut std::collections::HashSet<usize>) -> fmt::Result {
         match self {
             Self::Null => write!(f, "none"),
             Self::Bool(b) => write!(f, "{}", b),
@@ -528,23 +636,34 @@ impl fmt::Display for RuntimeValue {
             Self::Float(fl) => write!(f, "{}", fl),
             Self::Str(s) => write!(f, "{}", s),
             Self::List { items, .. } => {
+                let ptr = Rc::as_ptr(items) as usize;
+                if !visited.insert(ptr) {
+                    return write!(f, "[...]");
+                }
                 write!(f, "[")?;
                 for (idx, item) in items.borrow().iter().enumerate() {
                     if idx > 0 {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{}", item)?;
+                    item.fmt_with_visited(f, visited)?;
                 }
+                visited.remove(&ptr);
                 write!(f, "]")
             }
             Self::Map { entries, .. } => {
+                let ptr = Rc::as_ptr(entries) as usize;
+                if !visited.insert(ptr) {
+                    return write!(f, "{{...}}");
+                }
                 write!(f, "{{")?;
                 for (idx, (k, v)) in entries.borrow().iter().enumerate() {
                     if idx > 0 {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{}: {}", k, v)?;
+                    write!(f, "{}: ", k)?;
+                    v.fmt_with_visited(f, visited)?;
                 }
+                visited.remove(&ptr);
                 write!(f, "}}")
             }
             Self::Tuple(t) => {
@@ -553,7 +672,7 @@ impl fmt::Display for RuntimeValue {
                     if idx > 0 {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{}", item)?;
+                    item.fmt_with_visited(f, visited)?;
                 }
                 write!(f, ")")
             }
@@ -571,20 +690,27 @@ impl fmt::Display for RuntimeValue {
                     if idx > 0 {
                         write!(f, ", ")?;
                     }
-                    write!(f, "{}", item)?;
+                    item.fmt_with_visited(f, visited)?;
                 }
                 write!(f, ")")
             }
             Self::ModelInstance(m) => write!(f, "instance of model {}", m.borrow().name),
             Self::Function(func) => write!(f, "<function {}>", func.name()),
             Self::Closure { func_name, .. } => write!(f, "<closure {}>", func_name),
-            Self::Upvalue(cell) => write!(f, "{}", cell.borrow()),
+            Self::Upvalue(cell) => cell.borrow().fmt_with_visited(f, visited),
             Self::DslBlock(dsl) => write!(f, "<dsl_block {}>", dsl.kind),
             Self::Shared(arc) => {
                 let val = arc.lock().unwrap().into_runtime();
-                write!(f, "{}", val)
+                val.fmt_with_visited(f, visited)
             }
         }
+    }
+}
+
+impl fmt::Display for RuntimeValue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut visited = std::collections::HashSet::new();
+        self.fmt_with_visited(f, &mut visited)
     }
 }
 

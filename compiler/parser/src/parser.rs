@@ -17,6 +17,7 @@ pub struct Parser<'a> {
     /// Sub-block keywords that can contain children (vs bare properties).
     pub(crate) dsl_sub_blocks: HashSet<String>,
     pub(crate) expr_depth: usize,
+    pub(crate) stmt_depth: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -29,6 +30,7 @@ impl<'a> Parser<'a> {
             dsl_keywords: Self::init_dsl_keywords(),
             dsl_sub_blocks: Self::init_dsl_sub_blocks(),
             expr_depth: 0,
+            stmt_depth: 0,
         }
     }
 

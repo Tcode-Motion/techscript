@@ -117,9 +117,8 @@ impl Interpreter {
         }
     }
 
-    /// Evaluates the complete AST Program, returning the final output or RuntimeError.
-    pub fn interpret(&mut self, program: &Program) -> Result<RuntimeValue, RuntimeError> {
-        let program_arc = std::sync::Arc::new(program.clone());
+    fn install_thread_spawner(&mut self, program_arc: std::sync::Arc<Program>) {
+        let env_ref = Rc::clone(&self.env);
         self.ctx.thread_spawner = Some(Rc::new(move |ctx, callee, shared_args| {
             let func_name = match callee {
                 RuntimeValue::Function(f) => f.name().to_string(),
@@ -139,11 +138,16 @@ impl Interpreter {
             let config_clone = ctx.config.clone();
             let resources_clone = std::sync::Arc::clone(&ctx.resources);
             let script_args_clone = ctx.script_args.clone();
+            let env_snapshot = env_ref.borrow().snapshot_sendable();
             Ok(std::thread::spawn(move || {
-                let mut child = Interpreter::with_config(config_clone);
+                let mut config_with_args = config_clone;
+                config_with_args.script_args = Some(script_args_clone);
+                let mut child = Interpreter::with_config(config_with_args);
                 child.ctx.resources = resources_clone;
-                child.ctx.script_args = script_args_clone;
-                child.initialize_stdlib();
+                child.install_thread_spawner(std::sync::Arc::clone(&prog));
+                for (name, sv, is_const) in env_snapshot {
+                    child.env.borrow_mut().define(name, sv.into_runtime(), is_const);
+                }
                 for stmt in &prog.statements {
                     if matches!(
                         stmt,
@@ -156,14 +160,24 @@ impl Interpreter {
                         let _ = child.visit_statement(stmt);
                     }
                 }
-                let func_val = child.env.borrow().lookup(&func_name);
-                if let Ok(RuntimeValue::Function(f)) = func_val {
+                let func_val = child.env.borrow().lookup(&func_name).map_err(|e| e.to_string())?;
+                if let RuntimeValue::Function(f) = func_val {
                     let args: Vec<RuntimeValue> =
                         shared_args.into_iter().map(|s| s.into_runtime()).collect();
-                    let _ = f.call(&mut child.ctx, args);
+                    f.call(&mut child.ctx, args)
+                        .map(|_| ())
+                        .map_err(|e| e.to_string())
+                } else {
+                    Err(format!("'{}' is not a callable function", func_name))
                 }
             }))
         }));
+    }
+
+    /// Evaluates the complete AST Program, returning the final output or RuntimeError.
+    pub fn interpret(&mut self, program: &Program) -> Result<RuntimeValue, RuntimeError> {
+        let program_arc = std::sync::Arc::new(program.clone());
+        self.install_thread_spawner(program_arc);
         for stmt in &program.statements {
             let signal = self.visit_statement(stmt)?;
             match signal {

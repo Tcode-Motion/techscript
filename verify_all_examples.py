@@ -33,7 +33,7 @@ def find_tsc_binary(explicit_bin=None):
     return tsc_path
 
 
-def verify_single_example(tsc_path, root, file):
+def verify_single_example(tsc_path, root, file, backend=None):
     txs_path = os.path.join(root, file)
     expected_path = os.path.join(root, "expected.txt")
 
@@ -41,6 +41,8 @@ def verify_single_example(tsc_path, root, file):
 
     try:
         cmd = [tsc_path, "run", txs_path]
+        if backend:
+            cmd.extend(["--backend", backend])
         norm_path = txs_path.replace("\\", "/")
         if "/examples/ai/" in norm_path or norm_path.startswith("examples/ai/"):
             cmd.extend(["--allow-env", "--allow-net"])
@@ -91,7 +93,7 @@ def verify_single_example(tsc_path, root, file):
         return False
 
 
-def run_example_verification_suite(tsc_path, examples_dir="examples"):
+def run_example_verification_suite(tsc_path, examples_dir="examples", backend=None):
     passed_count = 0
     total_count = 0
     failed = False
@@ -100,7 +102,7 @@ def run_example_verification_suite(tsc_path, examples_dir="examples"):
         for file in files:
             if file.endswith(".txs"):
                 total_count += 1
-                passed = verify_single_example(tsc_path, root, file)
+                passed = verify_single_example(tsc_path, root, file, backend=backend)
                 if passed:
                     passed_count += 1
                 else:
@@ -117,11 +119,12 @@ def run_example_verification_suite(tsc_path, examples_dir="examples"):
 def main():
     parser = argparse.ArgumentParser(description="Verify all TechScript examples.")
     parser.add_argument("--bin", dest="bin_path", default=None, help="Path to tsc binary")
+    parser.add_argument("--backend", dest="backend", default=None, help="Execution backend (vm or interpreter)")
     args = parser.parse_args()
 
     print_header()
     tsc_path = find_tsc_binary(args.bin_path)
-    success = run_example_verification_suite(tsc_path)
+    success = run_example_verification_suite(tsc_path, backend=args.backend)
     if not success:
         sys.exit(1)
     else:

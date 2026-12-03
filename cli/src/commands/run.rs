@@ -25,6 +25,7 @@ pub struct RunPermissions {
     pub allow_env: bool,
     pub allow_run: bool,
     pub allow_all: bool,
+    pub max_steps: Option<usize>,
     pub script_args: Vec<String>,
 }
 
@@ -358,6 +359,7 @@ fn run_once(
         capabilities: rt_caps,
         policy: Some(policy),
         script_args: Some(script_args),
+        max_steps: perms.max_steps,
         ..Default::default()
     });
 

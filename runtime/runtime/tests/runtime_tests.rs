@@ -185,6 +185,8 @@ fn test_assertion_errors() {
         capabilities: std::collections::HashSet::new(),
         policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

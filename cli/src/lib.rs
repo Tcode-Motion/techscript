@@ -135,6 +135,10 @@ pub enum Commands {
         #[arg(long = "allow-all")]
         allow_all: bool,
 
+        /// Maximum execution steps before aborting (infinite-loop guard)
+        #[arg(long = "max-steps", value_name = "N")]
+        max_steps: Option<usize>,
+
         /// Trailing arguments passed to the script (`env.args`)
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         args: Vec<String>,
@@ -182,6 +186,10 @@ pub enum Commands {
     Fmt {
         /// Optional file or directory path (defaults to current directory)
         path: Option<String>,
+
+        /// Check if files are formatted without modifying them (exits non-zero if changes needed)
+        #[arg(long)]
+        check: bool,
     },
 
     /// Lints source files and optionally fixes deprecated keywords

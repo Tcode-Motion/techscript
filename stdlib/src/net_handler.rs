@@ -44,7 +44,11 @@ pub fn tcp_connect_fn(
             None,
         )
     })?;
-    let handle_id = ctx.resources.lock().unwrap().insert(stream);
+    let handle_id = ctx
+        .resources
+        .lock()
+        .unwrap()
+        .insert(std::sync::Arc::new(std::sync::Mutex::new(stream)));
     // ⚡ Bolt Performance Optimization: Pre-allocated IndexMap capacity to avoid re-hashing during insertion.
     let mut stream_map = IndexMap::with_capacity(3);
     stream_map.insert("ip".to_string(), RuntimeValue::Str(ip));
@@ -62,17 +66,24 @@ pub fn tcp_send_fn(
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
     if let RuntimeValue::Map { entries, .. } = &args[0] {
-        let handle_id = entries
+        let raw_id = entries
             .borrow()
             .get("_handle")
             .cloned()
             .unwrap_or(RuntimeValue::Null)
-            .try_into_int()? as u32;
-        let mut resources = ctx.resources.lock().unwrap();
-        if let Some(stream) = resources.get_mut::<std::net::TcpStream>(handle_id) {
-            use std::io::Write;
-            let msg = args[1].try_into_string()?;
-            stream.write_all(msg.as_bytes()).ok();
+            .try_into_int()?;
+        if let Ok(handle_id) = u32::try_from(raw_id) {
+            let stream_opt = {
+                let resources = ctx.resources.lock().unwrap();
+                resources
+                    .get::<std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>>(handle_id)
+                    .cloned()
+            };
+            if let Some(stream_arc) = stream_opt {
+                use std::io::Write;
+                let msg = args[1].try_into_string()?;
+                stream_arc.lock().unwrap().write_all(msg.as_bytes()).ok();
+            }
         }
     }
     Ok(RuntimeValue::Null)
@@ -83,20 +94,27 @@ pub fn tcp_recv_fn(
     args: Vec<RuntimeValue>,
 ) -> Result<RuntimeValue, RuntimeError> {
     if let RuntimeValue::Map { entries, .. } = &args[0] {
-        let handle_id = entries
+        let raw_id = entries
             .borrow()
             .get("_handle")
             .cloned()
             .unwrap_or(RuntimeValue::Null)
-            .try_into_int()? as u32;
-        let mut resources = ctx.resources.lock().unwrap();
-        if let Some(stream) = resources.get_mut::<std::net::TcpStream>(handle_id) {
-            use std::io::Read;
-            let mut buf = [0; 512];
-            if let Ok(n) = stream.read(&mut buf) {
-                return Ok(RuntimeValue::Str(
-                    String::from_utf8_lossy(&buf[..n]).to_string(),
-                ));
+            .try_into_int()?;
+        if let Ok(handle_id) = u32::try_from(raw_id) {
+            let stream_opt = {
+                let resources = ctx.resources.lock().unwrap();
+                resources
+                    .get::<std::sync::Arc<std::sync::Mutex<std::net::TcpStream>>>(handle_id)
+                    .cloned()
+            };
+            if let Some(stream_arc) = stream_opt {
+                use std::io::Read;
+                let mut buf = [0; 512];
+                if let Ok(n) = stream_arc.lock().unwrap().read(&mut buf) {
+                    return Ok(RuntimeValue::Str(
+                        String::from_utf8_lossy(&buf[..n]).to_string(),
+                    ));
+                }
             }
         }
     }

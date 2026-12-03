@@ -13,6 +13,7 @@ use techscript_runtime::{
 impl Interpreter {
     /// Dispatches and executes an AST statement.
     pub fn execute_statement(&mut self, stmt: &Statement) -> ExecResult {
+        self.ctx.tick_step()?;
         match stmt {
             Statement::Block(block) => self.execute_block(block),
             Statement::VarDecl(decl) => self.execute_var_decl(decl),

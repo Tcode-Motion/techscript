@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.4.0] — 2026-12-03 — **TechScript 2.4.0 — Cross-Thread Sharing, Hidden-Flaw Hunt & VM Performance**
+
+> **Release Tag:** `v2.4.0`  
+> **Release Name:** `TechScript 2.4.0 — Cross-Thread Sharing, Hidden-Flaw Hunt & VM Performance`  
+> **License:** Apache License 2.0  
+
+### Fixed & Hardened
+
+- **Cross-Thread Identity Sharing (`A1`)**: `sync.shared`, `make_channel`/`send_channel`/`recv_channel`, `std.sqlite` connections, and `net_handler` sockets now share their underlying `Arc<Mutex<...>>` / `Sender` across `thread.spawn` boundaries instead of deep-copying or deadlocking while holding `ctx.resources.lock()`. Propagated sendable globals (`shared_user_globals`), `thread_spawner`, and thread error propagation on `thread.join` in both VM and interpreter.
+- **Hidden-Flaw Hunt (`B1`–`B10`)**:
+  - Added 10,000-program in-process differential fuzzer (`cli/tests/diff_fuzzer_tests.rs`) and CLI fuzzer (`benchmarks/fuzz_diff.py`) with 0 VM-vs-interpreter divergences.
+  - Fixed unchecked integer negation (`-i64::MIN`) in both VM and interpreter (`checked_neg`).
+  - Added cycle-safe `Display` (`[...]` / `{...}`) and coinductive `PartialEq` for self-referential lists and maps in `runtime/runtime/src/value.rs`.
+  - Enforced capability checks on `std.socket`, `std.parallel`, and `std.scheduler` (`B8`).
+  - Added `stmt_depth` parser recursion guard alongside `expr_depth` (`B9`).
+  - Rewrote `tools/formatter/src/lib.rs` with a deterministic, lossless, idempotent formatter and added `tsc fmt --check` (`B10`).
+  - Added `--max-steps <N>` execution step budget for runaway/untrusted scripts (`B10`).
+- **Release Notes & Documentation (`C`)**: Rewrote `v2.0.0.2`–`v2.3.0` GitHub release notes in clean English, added `docs/RELEASE_CHECKLIST.md`, `HIDDEN_FLAWS.md` (0 open items), and `.github/workflows/docs_check.yml`.
+
+### Performance (`D1`)
+
+- **NaN-Boxed VM, Indexed Globals & Superinstructions**: Upgraded the bytecode VM with 64-bit NaN-boxed `VMValue` + `VMHeap` mark-sweep GC, indexed `global_slots` vector, zero-allocation `Opcode::Call`/`Return`, guarded `call_cache`, and `IncGlobalInt` / `LoadGlobalLessConstJumpIfFalse` superinstructions. See `docs/Performance.md` for measured `benchmarks/run_suite.py` results.
+
+---
+
 ## [2.3.0] — 2026-12-02 — **TechScript 2.3.0 — Master Fix, Security, Stdlib Audit & VM Speed**
 
 > **Release Tag:** `v2.3.0`  

@@ -62,7 +62,7 @@ def main():
     doc_path = repo / "docs" / "Performance.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
-        "# TechScript v2.3.0 Performance Benchmarks",
+        "# TechScript v2.4.0 Performance Benchmarks",
         "",
         f"- **Machine:** {platform.system()} {platform.release()} ({platform.machine()})",
         f"- **Python:** {platform.python_version()}",

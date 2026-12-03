@@ -46,22 +46,45 @@ impl StdlibRegistry {
                 name: "join".to_string(),
                 arity: 1,
                 callback: |ctx, args| {
-                    let handle_id = args[0].try_into_int()? as u32;
+                    let raw_id = args[0].try_into_int()?;
+                    let handle_id = u32::try_from(raw_id).map_err(|_| {
+                        RuntimeError::new(
+                            RuntimeErrorKind::InvalidOperation(format!(
+                                "Invalid thread handle: {}",
+                                raw_id
+                            )),
+                            None,
+                            None,
+                        )
+                    })?;
                     let handle = ctx
                         .resources
                         .lock()
                         .unwrap()
-                        .remove::<std::thread::JoinHandle<()>>(handle_id);
+                        .remove::<std::thread::JoinHandle<Result<(), String>>>(handle_id);
                     if let Some(handle) = handle {
-                        handle.join().map_err(|_| {
-                            RuntimeError::new(
-                                RuntimeErrorKind::InvalidOperation(
-                                    "Spawned thread panicked".to_string(),
-                                ),
-                                None,
-                                None,
-                            )
-                        })?;
+                        match handle.join() {
+                            Ok(Ok(())) => {}
+                            Ok(Err(msg)) => {
+                                return Err(RuntimeError::new(
+                                    RuntimeErrorKind::InvalidOperation(format!(
+                                        "Spawned thread failed: {}",
+                                        msg
+                                    )),
+                                    None,
+                                    None,
+                                ));
+                            }
+                            Err(_) => {
+                                return Err(RuntimeError::new(
+                                    RuntimeErrorKind::InvalidOperation(
+                                        "Spawned thread panicked".to_string(),
+                                    ),
+                                    None,
+                                    None,
+                                ));
+                            }
+                        }
                     }
                     Ok(RuntimeValue::Null)
                 },

@@ -12,6 +12,7 @@ pub mod gc;
 pub mod heap;
 pub mod native;
 pub mod stack;
+pub mod value;
 pub mod vm;
 
 pub use bytecode_loader::BytecodeLoader;

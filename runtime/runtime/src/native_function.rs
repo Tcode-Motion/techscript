@@ -69,7 +69,7 @@ impl Callable for SayNative {
     }
     fn call(
         &self,
-        _ctx: &mut RuntimeContext,
+        ctx: &mut RuntimeContext,
         args: Vec<RuntimeValue>,
     ) -> Result<RuntimeValue, RuntimeError> {
         if args.is_empty() {
@@ -82,7 +82,13 @@ impl Callable for SayNative {
                 None,
             ));
         }
-        println!("{}", args[0]);
+        if let Some(ref buf) = ctx.config.output_buffer {
+            use std::fmt::Write;
+            let mut guard = buf.lock().unwrap();
+            let _ = writeln!(guard, "{}", args[0]);
+        } else {
+            println!("{}", args[0]);
+        }
         Ok(RuntimeValue::Null)
     }
 }

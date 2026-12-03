@@ -8,7 +8,8 @@ fn fn_run() -> StdFunction {
     StdFunction {
         name: "run".to_string(),
         arity: 1,
-        callback: |_ctx, args| {
+        callback: |ctx, args| {
+            ctx.config.check_process()?;
             let _task = args[0].to_string();
             thread::spawn(move || {});
             Ok(RuntimeValue::Null)

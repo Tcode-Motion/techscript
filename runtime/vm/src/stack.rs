@@ -1,26 +1,25 @@
 use crate::error::VMError;
-use techscript_runtime::RuntimeValue;
+use crate::value::VMValue;
 
-/// Unified value stack for variables and execution evaluations.
+/// Bounded execution value stack storing 8-byte NaN-boxed `VMValue`s.
 pub struct ValueStack {
-    data: Vec<RuntimeValue>,
+    data: Vec<VMValue>,
     max_size: usize,
 }
 
 impl ValueStack {
-    /// Creates a value stack with fixed capacity.
     pub fn new(max_size: usize) -> Self {
         Self {
-            data: Vec::with_capacity(max_size),
+            data: Vec::with_capacity(max_size.min(4096)),
             max_size,
         }
     }
 
-    /// Pushes a value to the stack, checking for overflow.
-    pub fn push(&mut self, val: RuntimeValue) -> Result<(), VMError> {
+    #[inline(always)]
+    pub fn push(&mut self, val: VMValue) -> Result<(), VMError> {
         if self.data.len() >= self.max_size {
             return Err(VMError::StackOverflow(format!(
-                "exceeded maximum limit of {} elements",
+                "stack exceeded limit of {} values",
                 self.max_size
             )));
         }
@@ -28,61 +27,62 @@ impl ValueStack {
         Ok(())
     }
 
-    /// Pops a value off the stack, checking for underflow.
-    pub fn pop(&mut self) -> Result<RuntimeValue, VMError> {
+    #[inline(always)]
+    pub fn pop(&mut self) -> Result<VMValue, VMError> {
         self.data.pop().ok_or(VMError::StackUnderflow)
     }
 
-    /// Returns a reference to the top value.
-    pub fn peek(&self) -> Result<&RuntimeValue, VMError> {
-        self.data.last().ok_or(VMError::StackUnderflow)
+    #[inline(always)]
+    pub fn peek(&self) -> Result<VMValue, VMError> {
+        self.data.last().copied().ok_or(VMError::StackUnderflow)
     }
 
-    /// Returns a reference to the value at offset index from base.
-    pub fn get(&self, idx: usize) -> Result<&RuntimeValue, VMError> {
-        self.data.get(idx).ok_or(VMError::StackUnderflow)
+    #[inline(always)]
+    pub fn peek_at(&self, depth_from_top: usize) -> Result<VMValue, VMError> {
+        let len = self.data.len();
+        if depth_from_top >= len {
+            return Err(VMError::StackUnderflow);
+        }
+        Ok(self.data[len - 1 - depth_from_top])
     }
 
-    /// Sets the value at offset index.
-    pub fn set(&mut self, idx: usize, val: RuntimeValue) -> Result<(), VMError> {
+    #[inline(always)]
+    pub fn get(&self, idx: usize) -> Result<VMValue, VMError> {
+        self.data.get(idx).copied().ok_or(VMError::StackUnderflow)
+    }
+
+    #[inline(always)]
+    pub fn set(&mut self, idx: usize, val: VMValue) -> Result<(), VMError> {
+        if idx >= self.max_size {
+            return Err(VMError::StackOverflow(format!(
+                "stack exceeded limit of {} values",
+                self.max_size
+            )));
+        }
         if idx >= self.data.len() {
-            // Fill intermediates with Null if needed
-            while self.data.len() <= idx {
-                if self.data.len() >= self.max_size {
-                    return Err(VMError::StackOverflow(format!(
-                        "exceeded maximum limit of {} elements",
-                        self.max_size
-                    )));
-                }
-                self.data.push(RuntimeValue::Null);
-            }
+            self.data.resize(idx + 1, VMValue::NULL);
         }
         self.data[idx] = val;
         Ok(())
     }
 
-    /// Truncates the stack size to a fixed depth.
+    #[inline(always)]
     pub fn truncate(&mut self, size: usize) {
         self.data.truncate(size);
     }
 
-    /// Returns the current stack height.
+    #[inline(always)]
     pub fn len(&self) -> usize {
         self.data.len()
     }
 
-    /// Checks if the stack is empty.
+    #[inline(always)]
     pub fn is_empty(&self) -> bool {
         self.data.is_empty()
     }
 
-    /// Debug print utility helper.
-    pub fn get_dump(&self) -> Vec<RuntimeValue> {
-        self.data.clone()
-    }
-
-    /// Returns a slice of the stack data.
-    pub fn data_slice(&self) -> &[RuntimeValue] {
+    #[inline(always)]
+    pub fn data_slice(&self) -> &[VMValue] {
         &self.data
     }
 }

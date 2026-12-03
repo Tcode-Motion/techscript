@@ -186,6 +186,7 @@ fn run_inner() {
             allow_env,
             allow_run,
             allow_all,
+            max_steps,
             args,
         } => {
             let prof = if *release {
@@ -205,6 +206,7 @@ fn run_inner() {
                 allow_env: *allow_env,
                 allow_run: *allow_run,
                 allow_all: *allow_all,
+                max_steps: *max_steps,
                 script_args,
             };
             crate::commands::run::execute_with_perms(
@@ -244,7 +246,7 @@ fn run_inner() {
             )
         }
         Commands::Check { file, watch } => crate::commands::check::execute(file.as_deref(), *watch),
-        Commands::Fmt { path } => crate::commands::fmt::execute(path.as_deref()),
+        Commands::Fmt { path, check } => crate::commands::fmt::execute(path.as_deref(), *check),
         Commands::Lint { path, fix } => crate::commands::lint::execute(path.as_deref(), *fix),
         Commands::Migrate { path } => crate::commands::migrate::execute(path.as_deref()),
         Commands::Clean { all } => crate::commands::clean::execute(*all),

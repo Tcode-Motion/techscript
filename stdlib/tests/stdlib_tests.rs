@@ -207,6 +207,8 @@ fn test_sys_module_sandboxing() {
         capabilities: HashSet::new(), // Deny all capabilities!
         policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -267,6 +269,8 @@ fn test_sys_module_granted() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 
@@ -431,6 +435,8 @@ fn test_web_module() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let start = web.exports.get("start").unwrap();
@@ -541,6 +547,8 @@ fn test_http_module() {
         capabilities: HashSet::new(),
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let get = http.exports.get("get").unwrap();
@@ -583,6 +591,8 @@ fn test_http_module() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let res = get
@@ -651,6 +661,8 @@ fn test_system_diagnostics_and_process_execution() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     // 1. CPU, memory, and disk diagnostics
@@ -879,6 +891,8 @@ fn test_database_module() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     });
 
     let connect = db.exports.get("connect").unwrap();
@@ -1371,6 +1385,8 @@ fn test_sys_read_file_benchmark() {
         capabilities: caps,
     policy: None,
         script_args: None,
+        max_steps: None,
+        output_buffer: None,
     };
     let mut ctx = RuntimeContext::new(config);
 

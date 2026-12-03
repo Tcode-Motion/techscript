@@ -110,6 +110,8 @@ pub struct RuntimeConfig {
     pub capabilities: HashSet<Capability>,
     pub policy: Option<CapabilityPolicy>,
     pub script_args: Option<Vec<String>>,
+    pub max_steps: Option<usize>,
+    pub output_buffer: Option<Arc<Mutex<String>>>,
 }
 
 impl Default for RuntimeConfig {
@@ -126,6 +128,8 @@ impl Default for RuntimeConfig {
             capabilities,
             policy: None,
             script_args: None,
+            max_steps: None,
+            output_buffer: None,
         }
     }
 }
@@ -318,7 +322,7 @@ pub type ThreadSpawner = dyn Fn(
     &mut RuntimeContext,
     &crate::value::RuntimeValue,
     Vec<crate::value::SharedValue>,
-) -> Result<std::thread::JoinHandle<()>, crate::error::RuntimeError>;
+) -> Result<std::thread::JoinHandle<Result<(), String>>, crate::error::RuntimeError>;
 
 /// The state execution context passed through compiler interpreters.
 pub struct RuntimeContext {
@@ -326,10 +330,12 @@ pub struct RuntimeContext {
     pub global_env: Rc<RefCell<Environment>>,
     pub registry: NativeRegistry,
     pub resources: Arc<Mutex<ResourceTable>>,
+    pub shared_user_globals: Arc<Mutex<HashMap<String, crate::value::SharedValue>>>,
     pub script_args: Vec<String>,
     pub callable_invoker: Option<Rc<CallableInvoker>>,
     pub thread_spawner: Option<Rc<ThreadSpawner>>,
     pub recursion_depth: usize,
+    pub step_count: usize,
 }
 
 impl RuntimeContext {
@@ -345,10 +351,12 @@ impl RuntimeContext {
             global_env,
             registry: NativeRegistry::new(),
             resources: Arc::new(Mutex::new(ResourceTable::new())),
+            shared_user_globals: Arc::new(Mutex::new(HashMap::new())),
             script_args,
             callable_invoker: None,
             thread_spawner: None,
             recursion_depth: 0,
+            step_count: 0,
         }
     }
 
@@ -359,11 +367,32 @@ impl RuntimeContext {
             global_env: Rc::clone(&self.global_env),
             registry: NativeRegistry::new(),
             resources: Arc::clone(&self.resources),
+            shared_user_globals: Arc::clone(&self.shared_user_globals),
             script_args: self.script_args.clone(),
             callable_invoker: self.callable_invoker.clone(),
             thread_spawner: self.thread_spawner.clone(),
             recursion_depth: self.recursion_depth + 1,
+            step_count: self.step_count,
         }
+    }
+
+    /// Increments the execution step counter and enforces `config.max_steps` if set.
+    #[inline]
+    pub fn tick_step(&mut self) -> Result<(), RuntimeError> {
+        if let Some(limit) = self.config.max_steps {
+            self.step_count += 1;
+            if self.step_count > limit {
+                return Err(RuntimeError::new(
+                    RuntimeErrorKind::InvalidOperation(format!(
+                        "Execution step limit exceeded ({} steps)",
+                        limit
+                    )),
+                    None,
+                    None,
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Invokes any callable `RuntimeValue` (native function, VM closure/function name, or AST function).

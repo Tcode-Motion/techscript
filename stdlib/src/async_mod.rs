@@ -15,36 +15,26 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "spawn_async".to_string(),
                 arity: 1,
-                callback: |_ctx, args| {
+                callback: |ctx, args| {
                     let callback = args[0].clone();
-                    // ⚡ Bolt Performance Optimization: Pre-allocated IndexMap capacity to avoid re-hashing during insertion.
                     let mut fut_map = IndexMap::with_capacity(2);
                     fut_map.insert(
                         "state".to_string(),
                         RuntimeValue::Str("pending".to_string()),
                     );
                     fut_map.insert("value".to_string(), RuntimeValue::Null);
-                    let future = RuntimeValue::Map {
+                    let fut = RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(fut_map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     };
-
-                    let fut_clone = future.clone();
-                    if let RuntimeValue::Function(func) = callback {
-                        let func_ptr = Box::into_raw(Box::new(func)) as usize;
-                        async_runtime::spawn_task(fut_clone, move || {
-                            let func = unsafe {
-                                Box::from_raw(
-                                    func_ptr as *mut Rc<dyn techscript_runtime::function::Callable>,
-                                )
-                            };
-                            let mut ctx =
-                                RuntimeContext::new(techscript_runtime::RuntimeConfig::default());
-                            func.call(&mut ctx, vec![]).map_err(|e| format!("{:?}", e))
-                        });
-                    }
-                    Ok(future)
+                    let mut sub_ctx = ctx.clone_for_subcall();
+                    async_runtime::spawn_task(fut.clone(), move || {
+                        sub_ctx
+                            .call_value(&callback, vec![])
+                            .map_err(|e| e.to_string())
+                    });
+                    Ok(fut)
                 },
             }),
         );
@@ -110,9 +100,10 @@ impl StdlibRegistry {
                 arity: 0,
                 callback: |ctx, _args| {
                     let (tx, rx) = std::sync::mpsc::channel::<techscript_runtime::value::SharedValue>();
+                    let rx_arc = std::sync::Arc::new(std::sync::Mutex::new(rx));
                     let mut resources = ctx.resources.lock().unwrap();
                     let tx_id = resources.insert(tx);
-                    let rx_id = resources.insert(rx);
+                    let rx_id = resources.insert(rx_arc);
                     drop(resources);
                     // ⚡ Bolt Performance Optimization: Pre-allocated IndexMap capacity to avoid re-hashing during insertion.
                     let mut map = IndexMap::with_capacity(2);
@@ -134,20 +125,32 @@ impl StdlibRegistry {
                 arity: 2,
                 callback: |ctx, args| {
                     if let RuntimeValue::Map { entries, .. } = &args[0] {
-                        let handle_id = entries
+                        let raw_id = entries
                             .borrow()
                             .get("_tx_handle")
                             .cloned()
                             .unwrap_or(RuntimeValue::Null)
-                            .try_into_int()? as u32;
+                            .try_into_int()?;
+                        let handle_id = u32::try_from(raw_id).map_err(|_| {
+                            techscript_runtime::error::RuntimeError::new(
+                                techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
+                                    format!("Invalid channel tx handle: {}", raw_id),
+                                ),
+                                None,
+                                None,
+                            )
+                        })?;
                         let shared_val =
                             techscript_runtime::value::SharedValue::from_runtime(&args[1])?;
-                        let resources = ctx.resources.lock().unwrap();
-                        if let Some(tx) = resources
-                            .get::<std::sync::mpsc::Sender<techscript_runtime::value::SharedValue>>(
-                                handle_id,
-                            )
-                        {
+                        let tx_opt = {
+                            let resources = ctx.resources.lock().unwrap();
+                            resources
+                                .get::<std::sync::mpsc::Sender<techscript_runtime::value::SharedValue>>(
+                                    handle_id,
+                                )
+                                .cloned()
+                        };
+                        if let Some(tx) = tx_opt {
                             tx.send(shared_val).ok();
                         }
                     }
@@ -163,19 +166,35 @@ impl StdlibRegistry {
                 arity: 1,
                 callback: |ctx, args| {
                     if let RuntimeValue::Map { entries, .. } = &args[0] {
-                        let handle_id = entries
+                        let raw_id = entries
                             .borrow()
                             .get("_rx_handle")
                             .cloned()
                             .unwrap_or(RuntimeValue::Null)
-                            .try_into_int()? as u32;
-                        let resources = ctx.resources.lock().unwrap();
-                        if let Some(rx) = resources
-                            .get::<std::sync::mpsc::Receiver<techscript_runtime::value::SharedValue>>(
-                                handle_id,
+                            .try_into_int()?;
+                        let handle_id = u32::try_from(raw_id).map_err(|_| {
+                            techscript_runtime::error::RuntimeError::new(
+                                techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
+                                    format!("Invalid channel rx handle: {}", raw_id),
+                                ),
+                                None,
+                                None,
                             )
-                        {
-                            if let Ok(val) = rx.recv() {
+                        })?;
+                        let rx_opt = {
+                            let resources = ctx.resources.lock().unwrap();
+                            resources
+                                .get::<std::sync::Arc<
+                                    std::sync::Mutex<
+                                        std::sync::mpsc::Receiver<
+                                            techscript_runtime::value::SharedValue,
+                                        >,
+                                    >,
+                                >>(handle_id)
+                                .cloned()
+                        };
+                        if let Some(rx_arc) = rx_opt {
+                            if let Ok(val) = rx_arc.lock().unwrap().recv() {
                                 return Ok(val.into_runtime());
                             }
                         }

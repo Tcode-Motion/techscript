@@ -11,6 +11,26 @@ use techscript_syntax::TokenKind;
 impl<'a> Parser<'a> {
     /// Parse any statement node.
     pub fn parse_statement(&mut self, reporter: &mut DiagnosticReporter) -> ParseResult<Statement> {
+        if self.stmt_depth >= 256 {
+            let span = self.peek().span;
+            reporter.report(techscript_errors::Diagnostic::new(
+                techscript_errors::DiagnosticLevel::Error,
+                ErrorCode::E0100,
+                "Maximum statement/block nesting depth (256) exceeded".to_string(),
+                span,
+            ));
+            return Err(());
+        }
+        self.stmt_depth += 1;
+        let res = self.parse_statement_inner(reporter);
+        self.stmt_depth -= 1;
+        res
+    }
+
+    fn parse_statement_inner(
+        &mut self,
+        reporter: &mut DiagnosticReporter,
+    ) -> ParseResult<Statement> {
         // Clear leading newlines before starting a statement
         while self.match_token(TokenKind::Newline) {}
 

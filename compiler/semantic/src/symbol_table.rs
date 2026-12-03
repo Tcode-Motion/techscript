@@ -135,6 +135,10 @@ impl SymbolTable {
         add("redis");
         add("async");
         add("parallel");
+        add("channel");
+        add("make_channel");
+        add("send_channel");
+        add("recv_channel");
 
         // ── Miscellaneous globals used in existing stdlib code ───────────────
         add("push");

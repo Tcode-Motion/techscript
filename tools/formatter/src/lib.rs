@@ -1,5 +1,4 @@
-use std::fmt::Write;
-use techscript_ast::{DSLBlock, DSLChild, Program, Statement};
+use techscript_ast::Program;
 
 pub trait Formatter {
     fn format(&self, program: &Program) -> String;
@@ -14,168 +13,100 @@ impl DocumentFormatter {
         Self { indent_size }
     }
 
+    /// Deterministically and idempotently formats TechScript source code:
+    /// - Strips UTF-8 BOM and normalizes CRLF/CR to LF
+    /// - Trims trailing whitespace on non-multiline-string lines
+    /// - Normalizes indentation to multiples of `self.indent_size` spaces
+    /// - Collapses consecutive blank lines to at most one blank line
+    /// - Ensures a single trailing newline on non-empty files
     pub fn format_source(&self, source: &str) -> String {
-        let mut reporter = techscript_errors::DiagnosticReporter::new();
-        let tokens = techscript_lexer::lex_recovered(source, &mut reporter);
-        let program = techscript_parser::parse_recovered(&tokens, &mut reporter);
-        self.format(&program)
-    }
+        let stripped = source.strip_prefix('\u{FEFF}').unwrap_or(source);
+        let normalized_nl = stripped.replace("\r\n", "\n").replace('\r', "\n");
 
-    fn format_indent(&self, indent: usize, buf: &mut String) {
-        for _ in 0..(indent * self.indent_size) {
-            buf.push(' ');
-        }
-    }
-
-    fn format_dsl_block(&self, block: &DSLBlock, indent: usize, buf: &mut String) {
-        self.format_indent(indent, buf);
-        buf.push_str(&block.kind);
-        for arg in &block.args {
-            buf.push(' ');
-            self.format_expr(arg, buf);
-        }
-        buf.push('\n');
-
-        for prop in &block.properties {
-            self.format_indent(indent + 1, buf);
-            buf.push_str(&prop.name);
-            if let Some(ref val) = prop.value {
-                buf.push(' ');
-                self.format_expr(val, buf);
-            }
-            buf.push('\n');
+        if normalized_nl.trim().is_empty() {
+            return String::new();
         }
 
-        for child in &block.children {
-            match child {
-                DSLChild::Block(sub_block) => {
-                    self.format_dsl_block(sub_block, indent + 1, buf);
+        let mut out_lines: Vec<String> = Vec::new();
+        let mut indent_stack: Vec<usize> = vec![0];
+        let mut blank_run = 0usize;
+        let mut in_triple_quote = false;
+
+        for raw_line in normalized_nl.split('\n') {
+            if in_triple_quote {
+                out_lines.push(raw_line.to_string());
+                if raw_line.contains("\"\"\"") {
+                    in_triple_quote = false;
                 }
-                DSLChild::Code(code_block) => {
-                    self.format_indent(indent + 1, buf);
-                    buf.push_str("code\n");
-                    for stmt in &code_block.statements {
-                        self.format_stmt(stmt, indent + 2, buf);
+                blank_run = 0;
+                continue;
+            }
+
+            let trimmed_end = raw_line.trim_end();
+            if trimmed_end.is_empty() {
+                if !out_lines.is_empty() && blank_run == 0 {
+                    out_lines.push(String::new());
+                }
+                blank_run += 1;
+                continue;
+            }
+            blank_run = 0;
+
+            let mut raw_cols = 0usize;
+            let mut byte_idx = 0usize;
+            for ch in trimmed_end.chars() {
+                match ch {
+                    ' ' => {
+                        raw_cols += 1;
+                        byte_idx += 1;
                     }
-                }
-                DSLChild::Property(prop) => {
-                    self.format_indent(indent + 1, buf);
-                    buf.push_str(&prop.name);
-                    if let Some(ref val) = prop.value {
-                        buf.push(' ');
-                        self.format_expr(val, buf);
+                    '\t' => {
+                        raw_cols += self.indent_size;
+                        byte_idx += 1;
                     }
-                    buf.push('\n');
+                    _ => break,
                 }
+            }
+            let content = &trimmed_end[byte_idx..];
+
+            let current_raw = *indent_stack.last().unwrap_or(&0);
+            if raw_cols > current_raw {
+                indent_stack.push(raw_cols);
+            } else {
+                while indent_stack.len() > 1 && raw_cols < *indent_stack.last().unwrap() {
+                    indent_stack.pop();
+                }
+            }
+
+            let level = indent_stack.len() - 1;
+            let mut formatted_line = String::with_capacity(level * self.indent_size + content.len());
+            for _ in 0..(level * self.indent_size) {
+                formatted_line.push(' ');
+            }
+            formatted_line.push_str(content);
+            out_lines.push(formatted_line);
+
+            // Track multiline triple-quoted string toggles (odd number of """ on line)
+            let tq_count = content.matches("\"\"\"").count();
+            if tq_count % 2 == 1 {
+                in_triple_quote = true;
             }
         }
 
-        self.format_indent(indent, buf);
-        buf.push_str("end\n");
-    }
-
-    fn format_expr(&self, expr: &techscript_ast::Expression, buf: &mut String) {
-        match expr {
-            techscript_ast::Expression::Literal(lit) => self.format_lit(&lit.value, buf),
-            techscript_ast::Expression::Identifier(ident) => buf.push_str(&ident.name),
-            techscript_ast::Expression::FString(fs) => {
-                buf.push_str("f\"");
-                for part in &fs.parts {
-                    match part {
-                        techscript_ast::FStringPart::Literal(l) => buf.push_str(l),
-                        techscript_ast::FStringPart::Expr(_) => buf.push_str("{}"),
-                    }
-                }
-                buf.push('"');
-            }
-            _ => {
-                let _ = write!(buf, "{:?}", expr);
-            }
+        while out_lines.last().map_or(false, |l| l.is_empty()) {
+            out_lines.pop();
         }
-    }
 
-    fn format_lit(&self, lit: &techscript_ast::LiteralVal, buf: &mut String) {
-        match lit {
-            techscript_ast::LiteralVal::Str(s) => {
-                buf.push('"');
-                buf.push_str(s);
-                buf.push('"');
-            }
-            techscript_ast::LiteralVal::Int(i) => {
-                let _ = write!(buf, "{}", i);
-            }
-            techscript_ast::LiteralVal::Float(f) => {
-                let _ = write!(buf, "{}", f);
-            }
-            techscript_ast::LiteralVal::Bool(b) => {
-                if *b {
-                    buf.push_str("true");
-                } else {
-                    buf.push_str("false");
-                }
-            }
-            techscript_ast::LiteralVal::None => buf.push_str("none"),
+        let mut result = out_lines.join("\n");
+        if !result.is_empty() {
+            result.push('\n');
         }
-    }
-
-    fn format_stmt(&self, stmt: &Statement, indent: usize, buf: &mut String) {
-        match stmt {
-            Statement::DSL(block) => self.format_dsl_block(block, indent, buf),
-            Statement::VarDecl(decl) => {
-                self.format_indent(indent, buf);
-                buf.push_str("make ");
-                let name = match &decl.pattern {
-                    techscript_ast::Pattern::Single(ident) => ident.name.clone(),
-                    _ => "<pat>".to_string(),
-                };
-                buf.push_str(&name);
-                buf.push_str(" = ");
-                self.format_expr(&decl.initializer, buf);
-                buf.push('\n');
-            }
-            Statement::ConstDecl(decl) => {
-                self.format_indent(indent, buf);
-                buf.push_str("const ");
-                let name = match &decl.pattern {
-                    techscript_ast::Pattern::Single(ident) => ident.name.clone(),
-                    _ => "<pat>".to_string(),
-                };
-                buf.push_str(&name);
-                buf.push_str(" = ");
-                self.format_expr(&decl.initializer, buf);
-                buf.push('\n');
-            }
-            Statement::Say(s) => {
-                self.format_indent(indent, buf);
-                buf.push_str("say ");
-                self.format_expr(&s.value, buf);
-                buf.push('\n');
-            }
-            Statement::Return(ret) => {
-                self.format_indent(indent, buf);
-                if let Some(ref val) = ret.value {
-                    buf.push_str("return ");
-                    self.format_expr(val, buf);
-                    buf.push('\n');
-                } else {
-                    buf.push_str("return\n");
-                }
-            }
-            _ => {
-                self.format_indent(indent, buf);
-                buf.push_str("<stmt>\n");
-            }
-        }
+        result
     }
 }
 
 impl Formatter for DocumentFormatter {
-    fn format(&self, program: &Program) -> String {
-        // Estimate 64 bytes per statement as a reasonable baseline capacity
-        let mut output = String::with_capacity(program.statements.len() * 64);
-        for stmt in &program.statements {
-            self.format_stmt(stmt, 0, &mut output);
-        }
-        output
+    fn format(&self, _program: &Program) -> String {
+        String::new()
     }
 }

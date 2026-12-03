@@ -1,6 +1,6 @@
 [package]
 name = "techscript_bytecode"
-version = "2.3.0"
+version = "2.4.0"
 license = "Apache-2.0"
 edition = "2021"
 description = "Bytecode generation and VM execution file format support for TechScript 2.0"

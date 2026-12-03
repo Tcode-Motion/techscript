@@ -5,6 +5,7 @@ use crate::frame::CallFrame;
 use crate::heap::VMHeap;
 use crate::native::NativeBridge;
 use crate::stack::ValueStack;
+use crate::value::VMValue;
 use std::collections::HashMap;
 use std::rc::Rc;
 use techscript_bytecode::BytecodeModule;
@@ -24,6 +25,13 @@ pub struct VM {
     pub ctx: techscript_runtime::RuntimeContext,
     pub last_error_span: Option<techscript_common::Span>,
     pub field_cache: HashMap<(u32, usize), (usize, RuntimeValue)>,
+    pub global_slots: Vec<VMValue>,
+    pub global_set: Vec<bool>,
+    pub global_is_fn: Vec<Option<u32>>,
+    pub fn_index_map: HashMap<String, u32>,
+    pub fn_names: Vec<String>,
+    pub call_cache: HashMap<(u32, usize), u32>,
+    pub threads_spawned: bool,
 }
 
 impl VM {
@@ -40,6 +48,18 @@ impl VM {
         module: BytecodeModule,
         config: techscript_runtime::context::RuntimeConfig,
     ) -> Self {
+        let mut fn_index_map = HashMap::with_capacity(module.functions.len());
+        let mut fn_names = Vec::with_capacity(module.functions.len());
+        for (idx, f) in module.functions.iter().enumerate() {
+            fn_index_map.insert(f.name.clone(), idx as u32);
+            fn_names.push(f.name.clone());
+        }
+        let g_len = module.globals.len();
+        let global_is_fn: Vec<Option<u32>> = module
+            .globals
+            .iter()
+            .map(|(name, _)| fn_index_map.get(name).copied())
+            .collect();
         let mut vm = Self {
             module,
             stack: ValueStack::new(65536),
@@ -53,6 +73,13 @@ impl VM {
             ctx: techscript_runtime::RuntimeContext::new(config),
             last_error_span: None,
             field_cache: HashMap::new(),
+            global_slots: vec![VMValue::NULL; g_len],
+            global_set: vec![false; g_len],
+            global_is_fn,
+            fn_index_map,
+            fn_names,
+            call_cache: HashMap::new(),
+            threads_spawned: false,
         };
         vm.initialize_std();
         let module_for_trampoline = vm.module.clone();
@@ -92,7 +119,8 @@ impl VM {
             sub_vm.ctx.script_args = ctx.script_args.clone();
             let local_count = sub_vm.module.functions[target_idx].local_count as usize;
             for arg in args {
-                sub_vm.stack.push(arg).map_err(|e| {
+                let v = VMValue::from_runtime(&arg, &mut sub_vm.heap);
+                sub_vm.stack.push(v).map_err(|e| {
                     techscript_runtime::error::RuntimeError::new(
                         techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
                             e.to_string(),
@@ -103,7 +131,7 @@ impl VM {
                 })?;
             }
             while sub_vm.stack.len() < local_count {
-                sub_vm.stack.push(RuntimeValue::Null).map_err(|e| {
+                sub_vm.stack.push(VMValue::NULL).map_err(|e| {
                     techscript_runtime::error::RuntimeError::new(
                         techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
                             e.to_string(),
@@ -172,22 +200,38 @@ impl VM {
             let module_clone = module_for_spawn.clone();
             let config_clone = ctx.config.clone();
             let resources_clone = std::sync::Arc::clone(&ctx.resources);
+            let shared_globals_arc = std::sync::Arc::clone(&ctx.shared_user_globals);
+            let globals_snapshot = shared_globals_arc.lock().unwrap().clone();
             let script_args_clone = ctx.script_args.clone();
 
             Ok(std::thread::spawn(move || {
-                let mut sub_vm = VM::with_config(module_clone, config_clone);
+                let mut config_with_args = config_clone;
+                config_with_args.script_args = Some(script_args_clone);
+                let mut sub_vm = VM::with_config(module_clone, config_with_args);
                 sub_vm.ctx.resources = resources_clone;
-                sub_vm.ctx.script_args = script_args_clone;
-                sub_vm.initialize_std();
+                sub_vm.ctx.shared_user_globals = shared_globals_arc;
+                for (name, sv) in globals_snapshot {
+                    let val = sv.into_runtime();
+                    let vm_val = VMValue::from_runtime(&val, &mut sub_vm.heap);
+                    for (idx, (g_name, _)) in sub_vm.module.globals.iter().enumerate() {
+                        if g_name == &name {
+                            sub_vm.global_slots[idx] = vm_val;
+                            sub_vm.global_set[idx] = true;
+                        }
+                    }
+                    sub_vm.globals.insert(name, val);
+                }
+                sub_vm.threads_spawned = true;
                 let local_count = sub_vm.module.functions[target_idx].local_count as usize;
                 for arg in shared_args {
-                    if sub_vm.stack.push(arg.into_runtime()).is_err() {
-                        return;
+                    let v = VMValue::from_runtime(&arg.into_runtime(), &mut sub_vm.heap);
+                    if let Err(e) = sub_vm.stack.push(v) {
+                        return Err(e.to_string());
                     }
                 }
                 while sub_vm.stack.len() < local_count {
-                    if sub_vm.stack.push(RuntimeValue::Null).is_err() {
-                        return;
+                    if let Err(e) = sub_vm.stack.push(VMValue::NULL) {
+                        return Err(e.to_string());
                     }
                 }
                 let upvalues = shared_upvalues
@@ -200,7 +244,7 @@ impl VM {
                     upvalues,
                 ));
                 sub_vm.running = true;
-                sub_vm.execute_loop().ok();
+                sub_vm.execute_loop().map(|_| ()).map_err(|e| e.to_string())
             }))
         }));
         vm

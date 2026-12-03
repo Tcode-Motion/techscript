@@ -81,4 +81,25 @@ impl Environment {
     pub fn parent(&self) -> Option<Rc<RefCell<Environment>>> {
         self.parent.clone()
     }
+
+    /// Snapshots all sendable bindings across the scope chain (skipping non-sendable values like functions/modules).
+    pub fn snapshot_sendable(&self) -> Vec<(String, crate::value::SharedValue, bool)> {
+        let mut out = Vec::new();
+        if let Some(ref parent) = self.parent {
+            out.extend(parent.borrow().snapshot_sendable());
+        }
+        for (name, binding) in &self.bindings {
+            if let RuntimeValue::Map {
+                module_name: Some(_),
+                ..
+            } = &binding.value
+            {
+                continue;
+            }
+            if let Ok(sv) = crate::value::SharedValue::from_runtime(&binding.value) {
+                out.push((name.clone(), sv, binding.is_constant));
+            }
+        }
+        out
+    }
 }

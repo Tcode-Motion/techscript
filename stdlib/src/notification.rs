@@ -164,6 +164,8 @@ mod tests {
             capabilities: caps,
             policy: None,
             script_args: None,
+        max_steps: None,
+        output_buffer: None,
         });
 
         // Test alert with quotes and special characters to ensure escaping/encoding safety
@@ -194,6 +196,8 @@ mod tests {
             capabilities: HashSet::new(), // Deny all capabilities including Process
             policy: None,
             script_args: None,
+        max_steps: None,
+        output_buffer: None,
         });
 
         let result = alert.call(&mut ctx, vec![RuntimeValue::Str("Test alert".to_string())]);

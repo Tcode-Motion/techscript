@@ -4,7 +4,18 @@ use techscript_runtime::{RuntimeError, RuntimeErrorKind, RuntimeValue};
 pub fn eval_unary(op: &str, right: RuntimeValue) -> Result<RuntimeValue, RuntimeError> {
     match op {
         "-" => match right {
-            RuntimeValue::Int(i) => Ok(RuntimeValue::Int(-i)),
+            RuntimeValue::Int(i) => {
+                let neg = i.checked_neg().ok_or_else(|| {
+                    RuntimeError::new(
+                        RuntimeErrorKind::InvalidOperation(
+                            "Integer overflow in unary '-'".to_string(),
+                        ),
+                        None,
+                        None,
+                    )
+                })?;
+                Ok(RuntimeValue::Int(neg))
+            }
             RuntimeValue::Float(f) => Ok(RuntimeValue::Float(-f)),
             _ => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {

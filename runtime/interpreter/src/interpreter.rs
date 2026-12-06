@@ -78,6 +78,9 @@ impl Interpreter {
                 module_map.insert(const_name.clone(), const_val.clone());
             }
             if short_name == "env" {
+                // Canonical `env.args`: the List of script arguments. This
+                // engine-side insert is the ONLY registration of the name;
+                // the stdlib deliberately does not export an `args` function.
                 let args_list: Vec<RuntimeValue> = self
                     .ctx
                     .script_args

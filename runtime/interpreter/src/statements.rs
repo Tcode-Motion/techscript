@@ -14,6 +14,9 @@ impl Interpreter {
     /// Dispatches and executes an AST statement.
     pub fn execute_statement(&mut self, stmt: &Statement) -> ExecResult {
         self.ctx.tick_step()?;
+        // Debugger hook (trace / breakpoints / REPL). Inert unless a
+        // debug session is installed on this thread; see `debugger.rs`.
+        crate::debugger::on_statement(self, stmt)?;
         match stmt {
             Statement::Block(block) => self.execute_block(block),
             Statement::VarDecl(decl) => self.execute_var_decl(decl),
@@ -264,6 +267,16 @@ impl Interpreter {
         let items = match iter_val {
             RuntimeValue::List { items, .. } => items.borrow().clone(),
             RuntimeValue::Tuple(elements) => elements,
+            // Direct map iteration yields the keys in insertion order
+            // (docs/language/maps.md: `for key in user`), snapshotted up
+            // front exactly like the List arm clones its items. The VM
+            // reaches the same semantics via the `__for_iterable` native
+            // in IR lowering, so both engines agree.
+            RuntimeValue::Map { entries, .. } => entries
+                .borrow()
+                .keys()
+                .map(|k| RuntimeValue::Str(k.clone()))
+                .collect(),
             other => {
                 return Err(RuntimeError::new(
                     RuntimeErrorKind::TypeMismatch {

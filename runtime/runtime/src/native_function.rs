@@ -27,6 +27,7 @@ impl NativeRegistry {
         registry.register("println", Rc::new(SayNative));
         registry.register("ask", Rc::new(AskNative));
         registry.register("length", Rc::new(LengthNative));
+        registry.register("__for_iterable", Rc::new(ForIterableNative));
         registry.register("type_of", Rc::new(TypeOfNative));
         registry.register("range", Rc::new(RangeNative));
         registry.register("to_int", Rc::new(ToIntNative));
@@ -149,6 +150,59 @@ pub fn runtime_value_length(val: &RuntimeValue) -> Result<RuntimeValue, RuntimeE
         }
     };
     Ok(RuntimeValue::Int(len))
+}
+
+/// Normalizes a `for` loop iterable for the VM's index-based loop lowering.
+///
+/// A Map becomes a List of its keys in insertion order (the documented
+/// `for key in map` semantics); every other value passes through unchanged,
+/// so lists, tuples and anything else keep their existing behaviour and
+/// their existing error paths. The tree-walking interpreter implements the
+/// same semantics directly in its `for` statement, so both engines agree.
+///
+/// Internal only: IR lowering emits calls to this name, and the `__`
+/// prefix is reserved (the lexer warns on user identifiers using it).
+pub fn runtime_value_for_iterable(val: &RuntimeValue) -> RuntimeValue {
+    match val {
+        RuntimeValue::Map { entries, .. } => RuntimeValue::List {
+            items: std::rc::Rc::new(std::cell::RefCell::new(
+                entries
+                    .borrow()
+                    .keys()
+                    .map(|k| RuntimeValue::Str(k.clone()))
+                    .collect(),
+            )),
+            is_const: false,
+        },
+        other => other.clone(),
+    }
+}
+
+pub struct ForIterableNative;
+impl Callable for ForIterableNative {
+    fn name(&self) -> &str {
+        "__for_iterable"
+    }
+    fn arity(&self) -> usize {
+        1
+    }
+    fn call(
+        &self,
+        _ctx: &mut RuntimeContext,
+        args: Vec<RuntimeValue>,
+    ) -> Result<RuntimeValue, RuntimeError> {
+        if args.len() != 1 {
+            return Err(RuntimeError::new(
+                RuntimeErrorKind::ArityMismatch {
+                    expected: 1,
+                    found: args.len(),
+                },
+                None,
+                None,
+            ));
+        }
+        Ok(runtime_value_for_iterable(&args[0]))
+    }
 }
 
 pub struct LengthNative;

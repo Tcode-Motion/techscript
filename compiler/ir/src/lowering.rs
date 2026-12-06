@@ -1564,8 +1564,25 @@ impl LoweringContext {
         let inc_block = self.builder.new_block("for_inc".to_string());
         let exit_block = self.builder.new_block("for_exit".to_string());
 
-        // Init path: evaluate iterable, store list and index=0
-        let iter_val = self.lower_expression(&for_stmt.iterable);
+        // Init path: evaluate iterable, store list and index=0.
+        // The iterable is first normalized by the internal `__for_iterable`
+        // native: a Map becomes a List of its keys in insertion order (the
+        // documented `for key in map` semantics), everything else passes
+        // through unchanged. Without this, the length()+IndexLoad loop
+        // below ran once per map entry and loaded Null for every key.
+        let raw_iter = self.lower_expression(&for_stmt.iterable);
+        let iter_fn = self
+            .builder
+            .declare_global("__for_iterable".to_string(), IRType::Any);
+        let iter_temp = self.builder.emit_instruction(
+            Op::Call {
+                callee: Value::Global(iter_fn),
+                args: vec![raw_iter],
+            },
+            IRType::Any,
+            for_stmt.span,
+        );
+        let iter_val = Value::Temp(iter_temp);
         let iter_local = self.builder.allocate_local(IRType::Any);
         let idx_local = self.builder.allocate_local(IRType::Any);
         self.builder.emit_effect(

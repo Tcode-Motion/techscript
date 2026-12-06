@@ -81,22 +81,6 @@ pub fn env_all(
     })
 }
 
-pub fn env_args(
-    ctx: &mut techscript_runtime::context::RuntimeContext,
-    _args: Vec<RuntimeValue>,
-) -> Result<RuntimeValue, RuntimeError> {
-    let r_args: Vec<RuntimeValue> = ctx
-        .script_args
-        .iter()
-        .cloned()
-        .map(RuntimeValue::Str)
-        .collect();
-    Ok(RuntimeValue::List {
-        items: Rc::new(RefCell::new(r_args)),
-        is_const: false,
-    })
-}
-
 pub fn env_current_dir(
     ctx: &mut techscript_runtime::context::RuntimeContext,
     _args: Vec<RuntimeValue>,
@@ -141,14 +125,13 @@ impl StdlibRegistry {
             }),
         );
 
-        exports.insert(
-            "args".to_string(),
-            Rc::new(StdFunction {
-                name: "args".to_string(),
-                arity: 0,
-                callback: env_args,
-            }),
-        );
+        // NOTE: `env.args` is intentionally NOT a stdlib export. Per the
+        // language reference it is a List value (the script arguments), and
+        // both engines insert that list into the `env` module map when they
+        // build it. Exporting a callable `args` here as well made the two
+        // registrations collide: depending on the code path, `env.args`
+        // surfaced either as `<function args>` or the list shadow made the
+        // function uncallable (E1011). One registration only: the engines'.
 
         exports.insert(
             "current_dir".to_string(),

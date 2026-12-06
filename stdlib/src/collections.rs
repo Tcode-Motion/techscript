@@ -123,6 +123,68 @@ fn register_list_functions(
     );
 
     exports.insert(
+        "sort_by".to_string(),
+        Rc::new(StdFunction {
+            name: "sort_by".to_string(),
+            arity: 2,
+            callback: |_ctx, args| {
+                let key = args[1].try_into_string()?;
+                if let RuntimeValue::List { items, is_const } = &args[0] {
+                    if *is_const {
+                        return Err(RuntimeError::new(
+                            RuntimeErrorKind::InvalidOperation("Const".to_string()),
+                            None,
+                            None,
+                        ));
+                    }
+                    let mut borrow = items.borrow_mut();
+                    borrow.sort_by(|a, b| {
+                        let va = match a {
+                            RuntimeValue::Map { entries, .. } => {
+                                entries.borrow().get(&key).cloned().unwrap_or(RuntimeValue::Null)
+                            }
+                            _ => RuntimeValue::Null,
+                        };
+                        let vb = match b {
+                            RuntimeValue::Map { entries, .. } => {
+                                entries.borrow().get(&key).cloned().unwrap_or(RuntimeValue::Null)
+                            }
+                            _ => RuntimeValue::Null,
+                        };
+                        match (&va, &vb) {
+                            (RuntimeValue::Int(x), RuntimeValue::Int(y)) => x.cmp(y),
+                            (RuntimeValue::Float(x), RuntimeValue::Float(y)) => {
+                                x.partial_cmp(y).unwrap_or(std::cmp::Ordering::Equal)
+                            }
+                            (RuntimeValue::Int(x), RuntimeValue::Float(y)) => {
+                                techscript_runtime::value::cmp_int_float(*x, *y)
+                                    .unwrap_or(std::cmp::Ordering::Equal)
+                            }
+                            (RuntimeValue::Float(x), RuntimeValue::Int(y)) => {
+                                techscript_runtime::value::cmp_int_float(*y, *x)
+                                    .map(|o| o.reverse())
+                                    .unwrap_or(std::cmp::Ordering::Equal)
+                            }
+                            (RuntimeValue::Str(x), RuntimeValue::Str(y)) => x.cmp(y),
+                            _ => va.to_string().cmp(&vb.to_string()),
+                        }
+                    });
+                    Ok(RuntimeValue::Null)
+                } else {
+                    Err(RuntimeError::new(
+                        RuntimeErrorKind::TypeMismatch {
+                            expected: "List".to_string(),
+                            found: args[0].runtime_type().to_string(),
+                        },
+                        None,
+                        None,
+                    ))
+                }
+            },
+        }),
+    );
+
+    exports.insert(
         "reverse".to_string(),
         Rc::new(StdFunction {
             name: "reverse".to_string(),
@@ -265,13 +327,20 @@ fn register_common_functions(
                             None,
                         ));
                     }
-                    let idx = args[1].try_into_int()? as usize;
-                    if idx < items.borrow().len() {
-                        let val = items.borrow_mut().remove(idx);
-                        Ok(val)
-                    } else {
-                        Ok(RuntimeValue::Null)
+                    let raw_idx = args[1].try_into_int()?;
+                    let len = items.borrow().len();
+                    if raw_idx < 0 || (raw_idx as usize) >= len {
+                        return Err(RuntimeError::new(
+                            RuntimeErrorKind::InvalidOperation(format!(
+                                "Index {} out of bounds for list of length {}",
+                                raw_idx, len
+                            )),
+                            None,
+                            None,
+                        ));
                     }
+                    let val = items.borrow_mut().remove(raw_idx as usize);
+                    Ok(val)
                 }
                 RuntimeValue::Map {
                     entries, is_const, ..
@@ -286,7 +355,7 @@ fn register_common_functions(
                     let key = args[1].try_into_map_key()?;
                     let val = entries
                         .borrow_mut()
-                        .swap_remove(&key)
+                        .shift_remove(&key)
                         .unwrap_or(RuntimeValue::Null);
                     Ok(val)
                 }

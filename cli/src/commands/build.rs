@@ -179,7 +179,7 @@ pub fn execute(
             outputs: build_outputs,
             dependencies: Vec::new(),
             bytecode_version: "1.0.0".to_string(),
-            target_backend: "vm".to_string(),
+            target_backend: format!("{:?}", target_backend).to_lowercase(),
             build_profile: format!("{:?}", profile),
             total_duration_ms: start_time.elapsed().as_millis() as u64,
         };
@@ -439,8 +439,12 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
     })?;
 
     // 4. Run with interpreter to evaluate DSL blocks and event handlers
+    techscript_stdlib::web::server::SUPPRESS_AUTO_START
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     let mut interpreter = techscript_interpreter::Interpreter::new();
-    let _ = interpreter.interpret(&program);
+    if let Err(e) = interpreter.interpret(&program) {
+        anyhow::bail!("Runtime evaluation error in {}: {:?}", entry_path.display(), e);
+    }
 
     // 4b. Evaluate modular specialized files if present (pages/, server/, scenes/ across root or src/)
     let mut scanned_dirs = std::collections::HashSet::new();
@@ -453,36 +457,22 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
                     for entry in entries.flatten() {
                         let sub_path = entry.path();
                         if techscript_common::is_supported_source_file(&sub_path) {
-                            if let Ok(sub_content) = std::fs::read_to_string(&sub_path) {
-                                let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
-                                if let Ok(sub_tokens) =
-                                    techscript_lexer::lex(&sub_content, &mut sub_reporter)
-                                {
-                                    match techscript_parser::parse(&sub_tokens, &mut sub_reporter) {
-                                        Ok(sub_prog) => {
-                                            if let Err(e) = interpreter.interpret(&sub_prog) {
-                                                eprintln!(
-                                                    "Error interpreting {}: {:?}",
-                                                    sub_path.display(),
-                                                    e
-                                                );
-                                            } else {
-                                                println!(
-                                                    "Loaded modular file: {}",
-                                                    sub_path.display()
-                                                );
-                                            }
-                                        }
-                                        Err(e) => {
-                                            eprintln!(
-                                                "Error parsing {}: {:?}",
-                                                sub_path.display(),
-                                                e
-                                            );
-                                        }
-                                    }
-                                }
-                            }
+                            let sub_content = std::fs::read_to_string(&sub_path).map_err(|e| {
+                                anyhow::anyhow!("Failed to read {}: {}", sub_path.display(), e)
+                            })?;
+                            let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
+                            let sub_tokens = techscript_lexer::lex(&sub_content, &mut sub_reporter)
+                                .map_err(|e| {
+                                    anyhow::anyhow!("Lexer error in {}: {:?}", sub_path.display(), e)
+                                })?;
+                            let sub_prog = techscript_parser::parse(&sub_tokens, &mut sub_reporter)
+                                .map_err(|e| {
+                                    anyhow::anyhow!("Parse error in {}: {:?}", sub_path.display(), e)
+                                })?;
+                            interpreter.interpret(&sub_prog).map_err(|e| {
+                                anyhow::anyhow!("Runtime error in {}: {:?}", sub_path.display(), e)
+                            })?;
+                            println!("Loaded modular file: {}", sub_path.display());
                         }
                     }
                 }
@@ -630,6 +620,12 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
     println!("  - index.html ({} bytes)", html.len());
     println!("  - styles.css ({} bytes)", css_content.len());
     println!("  - app.js ({} bytes)", js_content.len());
+    if !routes.is_empty() {
+        println!("  Routes ({}):", routes.len());
+        for r in &routes {
+            println!("    - {}", r);
+        }
+    }
     if db_path.exists() {
         println!("  - webforge.db (SQLite database bundled)");
     }

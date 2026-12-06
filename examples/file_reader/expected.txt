@@ -1,4 +1,5 @@
 Writing to test_file.txt...
 Reading from test_file.txt...
 File Content:
-Line 1: TechScript is cool!\nLine 2: Zero overhead memory safety.
+Line 1: TechScript is cool!
+Line 2: Zero overhead memory safety.

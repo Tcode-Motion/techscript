@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.0] — 2026-12-06 — **TechScript v2.5.0 - Dual-Engine Parity, Daily-Use Stdlib, Build Truth & Self-Hosting**
+
+> **Release Tag:** `v2.5.0`  
+> **Release Name:** `TechScript v2.5.0 - Dual-Engine Parity, Daily-Use Stdlib, Build Truth & Self-Hosting`  
+> **License:** Apache License 2.0  
+
+### Changed & Fixed
+- **Engine Parity (66/66 Both Backends):** Removed content-based auto-routing in `tsc run`; both `--backend vm` and `--backend interpreter` pass 66/66 examples and 10,000+ extended differential fuzzer programs with 0 divergences.
+- **Insertion-Ordered Maps & JSON:** Preserved insertion order in `Opcode::MakeMap`, interpreter map literals, `json.encode`, and `{message, kind}` error objects.
+- **Interpreter Parity:** Added top-level function hoisting with full parameter arity and `env.args` parity.
+- **BREAKING (String Escapes & Interpolation):** String literals now decode `\n`, `\t`, `\r`, `\\`, `\"`, `\'`, `\0`, `\{`, `\}` and support `'...'` inside `{...}` interpolation (e.g. `{m['a']}`); invalid `{...}` expressions now fail at compile time (`E0021`). *Migration:* Escape literal braces as `\{` and quote string keys inside interpolation with `'...'`.
+- **Daily-Driver Stdlib & CSV:** Replaced naive `split(',')` in `std.csv` with RFC 4180 `csv` crate parsing/writing; added `file.list_dir`, `file.stat`, `string.lines`, `string.starts_with`, `string.ends_with`, `string.index_of`, `string.format_number`, `collections.sort_by`, `collections.remove`, `in` membership in VM, and unified `format_float` display.
+- **WebForge & AppForge Build Truth:** `tsc web build` and `tsc web dev` fail loudly on errors, suppress `start website` port hijacking during `build`/`dev`, and print the route table; `tsc app build windows` validates `manifest.app.entry` and `tsc app dev`/`test` fail loudly instead of faking success.
+- **Speed & Benchmarks:** Added `docs/Speed.md`, VM direct-heap fast paths for `Str` concatenation and `List` indexing, and 9-workload benchmarks (`word_freq_36k`, `log_parse_12k`) in `docs/Performance.md` (VM beats CPython on 7 of 9 workloads).
+- **Release Notes & Self-Hosting:** Standardized GitHub release notes (`scripts/update_release_notes.py`) and added the self-hosting compiler (`selfhost/compiler.txs`) with Stage 1 & Stage 2 fixed-point verification (`selfhost/verify_selfhost.py`).
+
+---
+
 ## [2.4.1] — 2026-12-03 — **TechScript 2.4.1 - Cross-Thread Sharing, Hidden-Flaw Hunt & VM Speed**
 
 > **Release Tag:** `v2.4.1`  

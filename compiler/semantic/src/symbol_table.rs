@@ -90,6 +90,7 @@ impl SymbolTable {
         add("math");
         add("random");
         add("strings");
+        add("string");
         add("json");
         add("io");
         add("fs");

@@ -31,7 +31,7 @@ impl StdlibRegistry {
                 name: "parse".to_string(),
                 arity: 1,
                 callback: |_ctx, args| {
-                    let s = args[0].try_into_string()?.replace("\\\"", "\"");
+                    let s = args[0].try_into_string()?;
                     let v: serde_json::Value = serde_json::from_str(&s).map_err(|e| {
                         RuntimeError::new(
                             RuntimeErrorKind::InvalidOperation(format!("JSON parse error: {}", e)),
@@ -82,15 +82,19 @@ fn stringify_value_inner(val: &RuntimeValue, out: &mut String) -> Result<(), Run
             write!(out, "{}", i).unwrap();
         }
         RuntimeValue::Float(f) => {
-            use std::fmt::Write;
-            write!(out, "{}", f).unwrap();
+            out.push_str(&techscript_runtime::format::format_float(*f));
         }
         RuntimeValue::Str(s) => {
             out.push('"');
-            if s.contains('"') {
-                out.push_str(&s.replace('"', "\\\""));
-            } else {
-                out.push_str(s);
+            for ch in s.chars() {
+                match ch {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c => out.push(c),
+                }
             }
             out.push('"');
         }

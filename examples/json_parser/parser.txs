@@ -1,7 +1,7 @@
 # JSON Encoding and Decoding Example
 use json
 
-raw_json = "{\"name\": \"TechScript\", \"version\": 2, \"active\": true}"
+raw_json = "\{\"name\": \"TechScript\", \"version\": 2, \"active\": true\}"
 
 # Decode JSON string to map
 data = json.decode(raw_json)

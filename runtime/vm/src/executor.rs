@@ -63,13 +63,30 @@ impl VM {
                         self.running = false;
                         return Err(err);
                     }
+                    let kind_str = match &err {
+                        VMError::DivisionByZero => "DivisionByZero",
+                        VMError::TypeError(_) => "TypeError",
+                        VMError::StackOverflow(_) => "StackOverflow",
+                        _ => "RuntimeError",
+                    };
                     let msg = err.to_string();
                     let mut handler_found = false;
                     while let Some(frame) = self.frames.last_mut() {
                         if let Some(handler) = frame.handlers.pop() {
                             frame.ip = handler.catch_ip;
                             self.stack.truncate(handler.stack_depth);
-                            self.push_rt(RuntimeValue::Str(msg.clone()))?;
+                            let mut err_map = indexmap::IndexMap::with_capacity(2);
+                            err_map.insert("message".to_string(), RuntimeValue::Str(msg.clone()));
+                            err_map.insert(
+                                "kind".to_string(),
+                                RuntimeValue::Str(kind_str.to_string()),
+                            );
+                            let err_val = RuntimeValue::Map {
+                                entries: Rc::new(RefCell::new(err_map)),
+                                is_const: false,
+                                module_name: None,
+                            };
+                            self.push_rt(err_val)?;
                             handler_found = true;
                             break;
                         }
@@ -299,6 +316,17 @@ impl VM {
                     } else if let (Some(a), Some(b)) = (left_v.as_float(), right_v.as_int_inline()) {
                         self.stack.push(VMValue::float(a + b as f64))?;
                     } else {
+                        if let (Some(l_idx), Some(r_idx)) = (left_v.as_obj(), right_v.as_obj()) {
+                            if let (RuntimeValue::Str(a), RuntimeValue::Str(b)) =
+                                (self.heap.get(l_idx), self.heap.get(r_idx))
+                            {
+                                let mut combined = String::with_capacity(a.len() + b.len());
+                                combined.push_str(a);
+                                combined.push_str(b);
+                                self.push_rt(RuntimeValue::Str(combined))?;
+                                return Ok(None);
+                            }
+                        }
                         let left = self.val_to_rt(left_v);
                         let right = self.val_to_rt(right_v);
                         let res = match (&left, &right) {
@@ -1488,7 +1516,18 @@ impl VM {
                         if let Some(handler) = frame.handlers.pop() {
                             frame.ip = handler.catch_ip;
                             self.stack.truncate(handler.stack_depth);
-                            self.push_rt(RuntimeValue::Str(msg.clone()))?;
+                            let mut err_map = indexmap::IndexMap::with_capacity(2);
+                            err_map.insert("message".to_string(), RuntimeValue::Str(msg.clone()));
+                            err_map.insert(
+                                "kind".to_string(),
+                                RuntimeValue::Str("RuntimeError".to_string()),
+                            );
+                            let err_val = RuntimeValue::Map {
+                                entries: Rc::new(RefCell::new(err_map)),
+                                is_const: false,
+                                module_name: None,
+                            };
+                            self.push_rt(err_val)?;
                             handler_found = true;
                             break;
                         }
@@ -1519,9 +1558,8 @@ impl VM {
 
                 Opcode::MakeMap => {
                     if let Some(Operand::Count(n)) = inst_operands.first() {
-                        let mut entries = indexmap::IndexMap::with_capacity(
-                            (*n as usize).min(self.stack.len() / 2),
-                        );
+                        let cap = (*n as usize).min(self.stack.len() / 2);
+                        let mut pairs = Vec::with_capacity(cap);
                         for _ in 0..*n {
                             let val = self.pop_rt()?;
                             let key_val = self.pop_rt()?;
@@ -1529,7 +1567,12 @@ impl VM {
                                 RuntimeValue::Str(s) => s,
                                 other => other.to_string(),
                             };
-                            entries.insert(key, val);
+                            pairs.push((key, val));
+                        }
+                        pairs.reverse();
+                        let mut entries = indexmap::IndexMap::with_capacity(cap);
+                        for (k, v) in pairs {
+                            entries.insert(k, v);
                         }
                         self.push_rt(RuntimeValue::Map {
                             entries: Rc::new(RefCell::new(entries)),
@@ -1542,8 +1585,29 @@ impl VM {
                 }
 
                 Opcode::IndexLoad => {
-                    let index = self.pop_rt()?;
-                    let base = self.pop_rt()?;
+                    let index_v = self.stack.pop()?;
+                    let base_v = self.stack.pop()?;
+                    if let (Some(base_idx), Some(idx)) = (base_v.as_obj(), index_v.as_int_inline())
+                    {
+                        if let RuntimeValue::List { items, .. } = self.heap.get(base_idx) {
+                            let elem_opt = {
+                                let borrowed = items.borrow();
+                                let len = borrowed.len() as i64;
+                                let final_idx = if idx < 0 { len + idx } else { idx };
+                                if final_idx < 0 || final_idx >= len {
+                                    return Err(VMError::RuntimeException(
+                                        "Index out of bounds".to_string(),
+                                    ));
+                                }
+                                borrowed[final_idx as usize].clone()
+                            };
+                            let pushed = self.rt_to_val(&elem_opt);
+                            self.stack.push(pushed)?;
+                            return Ok(None);
+                        }
+                    }
+                    let index = self.val_to_rt(index_v);
+                    let base = self.val_to_rt(base_v);
                     match &base {
                         RuntimeValue::List { .. } | RuntimeValue::Str(_) => match &index {
                             RuntimeValue::Int(idx) => {
@@ -1601,9 +1665,41 @@ impl VM {
                 }
 
                 Opcode::IndexStore => {
-                    let value = self.pop_rt()?;
-                    let index = self.pop_rt()?;
-                    let base = self.pop_rt()?;
+                    let value_v = self.stack.pop()?;
+                    let index_v = self.stack.pop()?;
+                    let base_v = self.stack.pop()?;
+                    if let (Some(base_idx), Some(idx)) = (base_v.as_obj(), index_v.as_int_inline())
+                    {
+                        let rt_val = self.val_to_rt(value_v);
+                        let handled = if let RuntimeValue::List { items, is_const } =
+                            self.heap.get(base_idx)
+                        {
+                            if *is_const {
+                                return Err(VMError::RuntimeException(
+                                    "Cannot mutate constant list".to_string(),
+                                ));
+                            }
+                            let mut borrowed = items.borrow_mut();
+                            let len = borrowed.len() as i64;
+                            let final_idx = if idx < 0 { len + idx } else { idx };
+                            if final_idx < 0 || final_idx >= len {
+                                return Err(VMError::RuntimeException(
+                                    "Index out of bounds".to_string(),
+                                ));
+                            }
+                            borrowed[final_idx as usize] = rt_val;
+                            true
+                        } else {
+                            false
+                        };
+                        if handled {
+                            self.stack.push(value_v)?;
+                            return Ok(None);
+                        }
+                    }
+                    let value = self.val_to_rt(value_v);
+                    let index = self.val_to_rt(index_v);
+                    let base = self.val_to_rt(base_v);
                     match &base {
                         RuntimeValue::List { .. } => match &index {
                             RuntimeValue::Int(idx) => {
@@ -1917,6 +2013,52 @@ impl VM {
                     } else {
                         return Err(VMError::InvalidOpcode);
                     }
+                }
+
+                Opcode::MakeEnum => {
+                    let variant = match self.pop_rt()? {
+                        RuntimeValue::Str(s) => s,
+                        other => other.to_string(),
+                    };
+                    self.push_rt(RuntimeValue::EnumVariant {
+                        name: variant,
+                        payload: None,
+                    })?;
+                }
+
+                Opcode::In => {
+                    let right = self.pop_rt()?;
+                    let left = self.pop_rt()?;
+                    let found = match &right {
+                        RuntimeValue::Str(haystack) => match &left {
+                            RuntimeValue::Str(needle) => haystack.contains(needle.as_str()),
+                            _ => {
+                                return Err(VMError::TypeError(format!(
+                                    "'in <string>' requires string left operand, not {}",
+                                    left.runtime_type()
+                                )));
+                            }
+                        },
+                        RuntimeValue::List { items, .. } => {
+                            items.borrow().iter().any(|x| x == &left)
+                        }
+                        RuntimeValue::Tuple(elements) => elements.iter().any(|x| x == &left),
+                        RuntimeValue::Map { entries, .. } => {
+                            let key = left.try_into_map_key().map_err(|_| {
+                                VMError::TypeError(
+                                    "map keys must be strings, ints, or bools".to_string(),
+                                )
+                            })?;
+                            entries.borrow().contains_key(&key)
+                        }
+                        other => {
+                            return Err(VMError::TypeError(format!(
+                                "argument of type '{}' is not iterable",
+                                other.runtime_type()
+                            )));
+                        }
+                    };
+                    self.stack.push(VMValue::bool_val(found))?;
                 }
 
                 _ => return Err(VMError::InvalidOpcode),

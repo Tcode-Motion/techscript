@@ -21,7 +21,7 @@ pub enum VMError {
     #[error("TypeError[E1011]: {0}")]
     TypeError(String),
 
-    #[error("Division by zero")]
+    #[error("division by zero")]
     DivisionByZero,
 
     #[error("Uncaught runtime exception: {0}")]

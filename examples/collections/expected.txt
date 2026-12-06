@@ -3,6 +3,6 @@ apple
 banana
 cherry
 --- Map Iteration ---
-banana: 20
 apple: 50
+banana: 20
 cherry: 80

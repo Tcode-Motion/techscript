@@ -7,6 +7,7 @@ pub mod collections;
 pub mod context;
 pub mod environment;
 pub mod error;
+pub mod format;
 pub mod function;
 pub mod native_function;
 pub mod object;

@@ -315,16 +315,8 @@ impl VM {
     pub fn run(&mut self) -> Result<RuntimeValue, VMError> {
         self.running = true;
 
-        // Push entry frame representing entry function (e.g. main)
-        let mut main_idx = self.module.entry_idx;
-
-        // Override entrypoint to user-defined main function if declared
-        for (i, func) in self.module.functions.iter().enumerate() {
-            if i > 0 && func.name == "main" {
-                main_idx = i as u32;
-                break;
-            }
-        }
+        // Push entry frame representing entry function (__entry__)
+        let main_idx = self.module.entry_idx;
 
         if (main_idx as usize) >= self.module.functions.len() {
             return Err(VMError::InvalidFunction(main_idx));

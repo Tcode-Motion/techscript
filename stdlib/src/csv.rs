@@ -33,11 +33,25 @@ fn csv_parse_fn() -> Rc<dyn techscript_runtime::function::Callable> {
         name: "parse".to_string(),
         arity: 1,
         callback: |_ctx, args| {
-            let csv = args[0].try_into_string()?;
+            let csv_str = args[0].try_into_string()?;
+            let mut rdr = csv::ReaderBuilder::new()
+                .has_headers(false)
+                .flexible(true)
+                .from_reader(csv_str.as_bytes());
             let mut list = Vec::new();
-            for line in csv.lines() {
-                let parts: Vec<RuntimeValue> = line
-                    .split(',')
+            for result in rdr.records() {
+                let record = result.map_err(|e| {
+                    RuntimeError::new(
+                        techscript_runtime::error::RuntimeErrorKind::InvalidOperation(format!(
+                            "CSV parse error: {}",
+                            e
+                        )),
+                        None,
+                        None,
+                    )
+                })?;
+                let parts: Vec<RuntimeValue> = record
+                    .iter()
                     .map(|s| RuntimeValue::Str(s.to_string()))
                     .collect();
                 list.push(RuntimeValue::List {
@@ -58,7 +72,7 @@ fn csv_stringify_fn() -> Rc<dyn techscript_runtime::function::Callable> {
         name: "stringify".to_string(),
         arity: 1,
         callback: |_ctx, args| {
-            let mut lines = Vec::new();
+            let mut wtr = csv::WriterBuilder::new().from_writer(Vec::new());
             if let RuntimeValue::List { items, .. } = &args[0] {
                 for row in items.borrow().iter() {
                     if let RuntimeValue::List {
@@ -68,13 +82,32 @@ fn csv_stringify_fn() -> Rc<dyn techscript_runtime::function::Callable> {
                         let parts: Vec<String> = row_items
                             .borrow()
                             .iter()
-                            .map(|item| item.try_into_string().unwrap_or_default())
+                            .map(|item| item.to_string())
                             .collect();
-                        lines.push(parts.join(","));
+                        wtr.write_record(&parts).map_err(|e| {
+                            RuntimeError::new(
+                                techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
+                                    format!("CSV encode error: {}", e),
+                                ),
+                                None,
+                                None,
+                            )
+                        })?;
                     }
                 }
             }
-            Ok(RuntimeValue::Str(lines.join("\n")))
+            let bytes = wtr.into_inner().map_err(|e| {
+                RuntimeError::new(
+                    techscript_runtime::error::RuntimeErrorKind::InvalidOperation(format!(
+                        "CSV encode error: {}",
+                        e
+                    )),
+                    None,
+                    None,
+                )
+            })?;
+            let out = String::from_utf8(bytes).unwrap_or_default();
+            Ok(RuntimeValue::Str(out.trim_end_matches(&['\r', '\n'][..]).to_string()))
         },
     })
 }
@@ -185,5 +218,39 @@ mod tests {
         let result = stringify_fn.call(&mut ctx, args).unwrap();
 
         assert_eq!(result.try_into_string().unwrap(), "a,b,c\n1,2,3");
+    }
+
+    #[test]
+    fn test_csv_rfc4180_240_rows_quoted_multiline() {
+        let mut reg = StdlibRegistry::new();
+        reg.register_csv();
+        let mod_csv = reg.get_module("std.csv").unwrap();
+        let parse_fn = mod_csv.exports.get("parse").unwrap();
+        let mut ctx = RuntimeContext::new(RuntimeConfig::default());
+
+        let mut csv_input = String::from("id,name,notes\r\n");
+        for i in 1..=239 {
+            csv_input.push_str(&format!(
+                "{},\"Doe, John \"\"{}\"\"\",\"line1\nline2\"\r\n",
+                i, i
+            ));
+        }
+        let parsed = parse_fn
+            .call(&mut ctx, vec![RuntimeValue::Str(csv_input)])
+            .unwrap();
+        if let RuntimeValue::List { items, .. } = parsed {
+            let rows = items.borrow();
+            assert_eq!(rows.len(), 240);
+            if let RuntimeValue::List { items: r1, .. } = &rows[1] {
+                let cols = r1.borrow();
+                assert_eq!(cols[0].try_into_string().unwrap(), "1");
+                assert_eq!(cols[1].try_into_string().unwrap(), "Doe, John \"1\"");
+                assert_eq!(cols[2].try_into_string().unwrap(), "line1\nline2");
+            } else {
+                panic!("expected row list");
+            }
+        } else {
+            panic!("expected outer list");
+        }
     }
 }

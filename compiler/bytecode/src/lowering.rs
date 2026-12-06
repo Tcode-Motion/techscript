@@ -237,6 +237,7 @@ impl BytecodeLowerer {
                 self.emit_load(right, inst.span);
                 let opcode = match op {
                     techscript_syntax::TokenKind::EqualEqual => Opcode::Equal,
+                    techscript_syntax::TokenKind::In => Opcode::In,
                     techscript_syntax::TokenKind::TripleEqual => Opcode::StrictEqual,
                     techscript_syntax::TokenKind::BangEqual => Opcode::NotEqual,
                     techscript_syntax::TokenKind::Less => Opcode::Less,
@@ -335,6 +336,19 @@ impl BytecodeLowerer {
                     inst.span,
                     inst.id,
                 );
+                self.store_result(inst);
+            }
+            Op::MakeEnum {
+                name: _,
+                variant,
+                value: _,
+            } => {
+                self.emit_load(
+                    &techscript_ir::Value::Const(techscript_ast::LiteralVal::Str(variant.clone())),
+                    inst.span,
+                );
+                self.builder
+                    .emit(Opcode::MakeEnum, Vec::new(), inst.span, inst.id);
                 self.store_result(inst);
             }
             Op::Try {

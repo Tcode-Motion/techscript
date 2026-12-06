@@ -35,28 +35,25 @@ pub fn execute(command: &AppCommands, verbose: bool) -> ExitCode {
             release,
         } => run::execute(platform, device.as_deref(), *release, verbose),
         AppCommands::Dev => {
-            println!("Starting Appforge live development server...");
-            println!("Hot-reload watcher active on port 8088. Press Ctrl+C to stop.");
-            ExitCode::Success
+            eprintln!("Error: AppForge live dev server is not available in this build. Use `tsc app run` to launch the app.");
+            ExitCode::Failure
         }
         AppCommands::Test => {
-            println!("Running Appforge test suites...");
             let test_dir = std::path::Path::new("test");
             if test_dir.exists() {
                 crate::commands::test::execute(Some("test"), None, false, false)
             } else {
-                println!("No test/ directory found. Generating standard test suite...");
-                ExitCode::Success
+                eprintln!("Error: No test/ directory found in the AppForge project.");
+                ExitCode::IoError
             }
         }
         AppCommands::Debug { platform } => {
             let p = platform.as_deref().unwrap_or("android");
-            println!("Starting Appforge debugger session on platform: {}", p);
             if p == "android" {
                 android::debug_session()
             } else {
-                println!("Desktop debugging sandbox active. All threads synchronized.");
-                ExitCode::Success
+                eprintln!("Error: AppForge debugger is only supported for 'android' (requested '{}').", p);
+                ExitCode::Failure
             }
         }
         AppCommands::Doctor { fix } => doctor::execute(*fix),

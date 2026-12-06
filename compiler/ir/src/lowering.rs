@@ -102,12 +102,25 @@ impl LoweringContext {
             }
         }
 
-        // Lower statements sequentially inside main
+        // Lower top-level statements sequentially inside synthetic __entry__
         let _main_id = self
             .builder
-            .start_function("main".to_string(), IRType::Void);
+            .start_function("__entry__".to_string(), IRType::Void);
         let entry_id = self.builder.new_block("entry".to_string());
         self.builder.enter_block(entry_id, "entry".to_string());
+
+        let has_top_level_main_call = program.statements.iter().any(|s| {
+            !matches!(s, Statement::FuncDecl(_))
+                && matches!(
+                    s,
+                    Statement::Expression(expr_stmt)
+                        if matches!(
+                            &expr_stmt.expression,
+                            Expression::Call(c)
+                                if matches!(&*c.callee, Expression::Identifier(id) if id.name == "main")
+                        )
+                )
+        });
 
         for stmt in &program.statements {
             if !matches!(stmt, Statement::FuncDecl(_)) {
@@ -115,37 +128,37 @@ impl LoweringContext {
             }
         }
 
-        // If there is an AST main function (explicit or synthetic), append its body to this main function
-        if let Some(main_decl) = program.statements.iter().find_map(|s| {
-            if let Statement::FuncDecl(decl) = s {
-                if decl.name.name == "main" {
-                    return Some(decl);
-                }
-            }
-            None
-        }) {
-            for param in &main_decl.params {
-                let ty = self.map_type_spec(&param.type_ann);
-                let local_id = self
-                    .builder
-                    .add_parameter(param.name.name.clone(), ty.clone());
-                self.symbol_map
-                    .insert(param.name.name.clone(), SymbolBinding::Local(local_id, ty));
-            }
-            self.lower_block(&main_decl.body);
+        // Auto-invoke explicit `main()` only if top-level statements did not already call `main()`
+        let has_main_decl = program.statements.iter().any(|s| {
+            matches!(s, Statement::FuncDecl(decl) if decl.name.name == "main" && decl.params.is_empty())
+        });
+        if has_main_decl && !has_top_level_main_call {
+            let main_gid = self.builder.declare_global("main".to_string(), IRType::Any);
+            let res_temp = self.builder.emit_instruction(
+                Op::Call {
+                    callee: Value::Global(main_gid),
+                    args: Vec::new(),
+                },
+                IRType::Any,
+                program.span,
+            );
+            self.builder.emit_terminator(
+                TerminatorKind::Return(Some(Value::Temp(res_temp))),
+                program.span,
+            );
+        } else {
+            // Emit final return terminator if __entry__ has no terminator
+            self.builder
+                .emit_terminator(TerminatorKind::Return(None), program.span);
         }
-
-        // Emit final unreachable/return terminator if main has no terminator
-        self.builder
-            .emit_terminator(TerminatorKind::Return(None), program.span);
         self.builder.seal_function();
 
-        // Lower function declarations separately at the module level (skipping main)
+        // Lower all function declarations (including `main`) and model constructors/methods at the module level
         for stmt in &program.statements {
-            if let Statement::FuncDecl(decl) = stmt {
-                if decl.name.name != "main" {
-                    self.lower_func_decl(decl);
-                }
+            match stmt {
+                Statement::FuncDecl(decl) => self.lower_func_decl(decl),
+                Statement::ModelDecl(decl) => self.lower_model_functions(decl),
+                _ => {}
             }
         }
 
@@ -244,13 +257,36 @@ impl LoweringContext {
                 self.lower_import(import_stmt);
             }
             Statement::EnumDecl(decl) => {
-                // Declare enum type globally
                 let global_id = self
                     .builder
                     .declare_global(decl.name.name.clone(), IRType::Enum(decl.name.name.clone()));
                 self.symbol_map.insert(
                     decl.name.name.clone(),
                     SymbolBinding::Global(global_id, IRType::Enum(decl.name.name.clone())),
+                );
+                let mut entries = Vec::with_capacity(decl.variants.len());
+                for v in &decl.variants {
+                    let key_val = Value::Const(LiteralVal::Str(v.name.name.clone()));
+                    let enum_temp = self.builder.emit_instruction(
+                        Op::MakeEnum {
+                            name: decl.name.name.clone(),
+                            variant: v.name.name.clone(),
+                            value: None,
+                        },
+                        IRType::Enum(decl.name.name.clone()),
+                        decl.span,
+                    );
+                    entries.push((key_val, Value::Temp(enum_temp)));
+                }
+                let map_temp = self
+                    .builder
+                    .emit_instruction(Op::MakeMap(entries), IRType::Map, decl.span);
+                self.builder.emit_effect(
+                    Op::Store {
+                        target: Value::Global(global_id),
+                        value: Value::Temp(map_temp),
+                    },
+                    decl.span,
                 );
             }
             Statement::DSL(block) => {
@@ -670,6 +706,86 @@ impl LoweringContext {
             decl.name.name.clone(),
             SymbolBinding::Global(global_id, IRType::Model(decl.name.name.clone())),
         );
+    }
+
+    fn lower_model_functions(&mut self, decl: &ModelDecl) {
+        // 1. Constructor function `ModelName()` returning a Map instance with fields and bound methods
+        let saved_map = self.symbol_map.clone();
+        let _ctor_id = self
+            .builder
+            .start_function(decl.name.name.clone(), IRType::Map);
+        let entry_id = self.builder.new_block("entry".to_string());
+        self.builder.enter_block(entry_id, "entry".to_string());
+
+        let inst_temp = self
+            .builder
+            .emit_instruction(Op::MakeMap(Vec::new()), IRType::Map, decl.span);
+
+        for field in &decl.fields {
+            if let Pattern::Single(ident) = &field.pattern {
+                let val = self.lower_expression(&field.initializer);
+                self.builder.emit_effect(
+                    Op::FieldStore {
+                        base: Value::Temp(inst_temp),
+                        field: ident.name.clone(),
+                        value: val,
+                    },
+                    field.span,
+                );
+            }
+        }
+
+        for method in &decl.methods {
+            let fn_name = format!("__{}_{}", decl.name.name, method.name.name);
+            let clos_temp = self.builder.emit_instruction(
+                Op::MakeClosure {
+                    func_name: fn_name,
+                    captures: vec![Value::Temp(inst_temp)],
+                },
+                IRType::Any,
+                method.span,
+            );
+            self.builder.emit_effect(
+                Op::FieldStore {
+                    base: Value::Temp(inst_temp),
+                    field: method.name.name.clone(),
+                    value: Value::Temp(clos_temp),
+                },
+                method.span,
+            );
+        }
+
+        self.builder.emit_terminator(
+            TerminatorKind::Return(Some(Value::Temp(inst_temp))),
+            decl.span,
+        );
+        self.builder.seal_function();
+        self.symbol_map = saved_map.clone();
+
+        // 2. Method functions `__{Model}_{method}` with `self` captured at Upvalue(0)
+        for method in &decl.methods {
+            let fn_name = format!("__{}_{}", decl.name.name, method.name.name);
+            let _m_id = self.builder.start_function(fn_name, IRType::Any);
+            let m_entry = self.builder.new_block("entry".to_string());
+            self.builder.enter_block(m_entry, "entry".to_string());
+
+            self.symbol_map = saved_map.clone();
+            self.symbol_map
+                .insert("self".to_string(), SymbolBinding::Upvalue(0, IRType::Map));
+            for param in &method.params {
+                let ty = self.map_type_spec(&param.type_ann);
+                let local_id = self
+                    .builder
+                    .add_parameter(param.name.name.clone(), ty.clone());
+                self.symbol_map
+                    .insert(param.name.name.clone(), SymbolBinding::Local(local_id, ty));
+            }
+            self.lower_block(&method.body);
+            self.builder
+                .emit_terminator(TerminatorKind::Return(None), method.span);
+            self.builder.seal_function();
+        }
+        self.symbol_map = saved_map;
     }
 
     /// Lower a DSL block recursively, returning its DSL block ID.
@@ -1219,6 +1335,7 @@ impl LoweringContext {
             || bin.op == "<="
             || bin.op == ">"
             || bin.op == ">="
+            || bin.op == "in"
         {
             let temp = self.builder.emit_instruction(
                 Op::Compare {
@@ -1832,6 +1949,7 @@ fn lookup_operator(op: &str) -> techscript_syntax::TokenKind {
         "==" => techscript_syntax::TokenKind::EqualEqual,
         "!=" => techscript_syntax::TokenKind::BangEqual,
         "===" => techscript_syntax::TokenKind::TripleEqual,
+        "in" => techscript_syntax::TokenKind::In,
         "&&" | "and" => techscript_syntax::TokenKind::And,
         "||" | "or" => techscript_syntax::TokenKind::Or,
         "!" | "not" => techscript_syntax::TokenKind::Not,

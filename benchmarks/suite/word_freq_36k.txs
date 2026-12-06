@@ -1,0 +1,14 @@
+vocab is ["alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu"]
+counts is {}
+total is 0
+i is 0
+while i < 36000:
+    w is vocab[i % 12]
+    if w in counts:
+        counts[w] becomes counts[w] + 1
+    else:
+        counts[w] is 1
+    total becomes total + 1
+    i becomes i + 1
+
+say "total={total} unique={length(counts)} alpha={counts['alpha']}"

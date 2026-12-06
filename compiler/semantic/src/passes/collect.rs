@@ -51,7 +51,7 @@ impl CollectDecls {
                     context.diagnostics.push(diag);
                 } else {
                     let type_id = context.interner.intern(Type::Function {
-                        params: vec![],
+                        params: vec![context.interner.any(); decl.params.len()],
                         ret_ty: context.interner.any(),
                     });
                     let symbol = Symbol::new(name.clone(), true, true, false, type_id);

@@ -62,7 +62,7 @@ impl Interpreter {
                 self.env.borrow_mut().define(
                     func_name.clone(),
                     RuntimeValue::Function(Rc::clone(func)),
-                    true,
+                    false,
                 );
             }
         }
@@ -178,7 +178,16 @@ impl Interpreter {
     pub fn interpret(&mut self, program: &Program) -> Result<RuntimeValue, RuntimeError> {
         let program_arc = std::sync::Arc::new(program.clone());
         self.install_thread_spawner(program_arc);
+        // Hoist top-level function declarations before executing statements (parity with VM)
         for stmt in &program.statements {
+            if matches!(stmt, techscript_ast::Statement::FuncDecl(_)) {
+                let _ = self.visit_statement(stmt)?;
+            }
+        }
+        for stmt in &program.statements {
+            if matches!(stmt, techscript_ast::Statement::FuncDecl(_)) {
+                continue;
+            }
             let signal = self.visit_statement(stmt)?;
             match signal {
                 FlowSignal::Normal => {}

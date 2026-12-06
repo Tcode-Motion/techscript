@@ -59,6 +59,24 @@ impl StdlibRegistry {
             }),
         );
 
+        exports.insert(
+            "list_dir".to_string(),
+            Rc::new(StdFunction {
+                name: "list_dir".to_string(),
+                arity: 1,
+                callback: file_list_dir,
+            }),
+        );
+
+        exports.insert(
+            "stat".to_string(),
+            Rc::new(StdFunction {
+                name: "stat".to_string(),
+                arity: 1,
+                callback: file_stat,
+            }),
+        );
+
         self.register_module(
             "std.file",
             StdlibModule {
@@ -230,4 +248,67 @@ fn file_exists(
     };
     ctx.config.check_read(std::path::Path::new(&path))?;
     Ok(RuntimeValue::Bool(std::path::Path::new(&path).exists()))
+}
+
+fn file_list_dir(
+    ctx: &mut RuntimeContext,
+    args: Vec<RuntimeValue>,
+) -> Result<RuntimeValue, RuntimeError> {
+    let path = args[0].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&path))?;
+    let mut entries = Vec::new();
+    let rd = fs::read_dir(&path).map_err(|e| {
+        RuntimeError::new(
+            RuntimeErrorKind::InvalidOperation(e.to_string()),
+            None,
+            None,
+        )
+    })?;
+    for entry in rd {
+        let entry = entry.map_err(|e| {
+            RuntimeError::new(
+                RuntimeErrorKind::InvalidOperation(e.to_string()),
+                None,
+                None,
+            )
+        })?;
+        entries.push(RuntimeValue::Str(
+            entry.file_name().to_string_lossy().to_string(),
+        ));
+    }
+    Ok(RuntimeValue::List {
+        items: Rc::new(std::cell::RefCell::new(entries)),
+        is_const: false,
+    })
+}
+
+fn file_stat(
+    ctx: &mut RuntimeContext,
+    args: Vec<RuntimeValue>,
+) -> Result<RuntimeValue, RuntimeError> {
+    let path = args[0].try_into_string()?;
+    ctx.config.check_read(std::path::Path::new(&path))?;
+    let meta = fs::metadata(&path).map_err(|e| {
+        RuntimeError::new(
+            RuntimeErrorKind::InvalidOperation(e.to_string()),
+            None,
+            None,
+        )
+    })?;
+    let modified = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let mut map = indexmap::IndexMap::with_capacity(4);
+    map.insert("size".to_string(), RuntimeValue::Int(meta.len() as i64));
+    map.insert("is_directory".to_string(), RuntimeValue::Bool(meta.is_dir()));
+    map.insert("is_file".to_string(), RuntimeValue::Bool(meta.is_file()));
+    map.insert("modified".to_string(), RuntimeValue::Int(modified));
+    Ok(RuntimeValue::Map {
+        entries: Rc::new(std::cell::RefCell::new(map)),
+        is_const: false,
+        module_name: None,
+    })
 }

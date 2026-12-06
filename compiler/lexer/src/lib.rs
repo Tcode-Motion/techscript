@@ -244,7 +244,15 @@ impl<'a> Lexer<'a> {
                 self.pos += len;
                 continue;
             }
-            if remaining.starts_with("//") && is_comment_start(remaining) {
+            if (remaining.starts_with("///")
+                || remaining.starts_with("//!")
+                || (remaining.starts_with("//")
+                    && self.source[..self.pos]
+                        .rsplit('\n')
+                        .next()
+                        .map_or(true, |l| l.trim().is_empty())))
+                && is_comment_start(remaining)
+            {
                 let len = remaining.find('\n').unwrap_or(remaining.len());
                 self.pos += len;
                 continue;
@@ -279,6 +287,11 @@ impl<'a> Lexer<'a> {
                 continue;
             } else if remaining.starts_with('"') {
                 if self.scan_string(false, reporter).is_err() {
+                    return Err(reporter.get_diagnostics().to_vec());
+                }
+                continue;
+            } else if remaining.starts_with('\'') {
+                if self.scan_single_quoted_string(reporter).is_err() {
                     return Err(reporter.get_diagnostics().to_vec());
                 }
                 continue;
@@ -612,10 +625,29 @@ impl<'a> Lexer<'a> {
                     self.pos += 1;
 
                     let mut brace_count = 1;
+                    let mut in_dq = false;
+                    let mut in_sq = false;
+                    let mut in_esc = false;
                     let expr_text_start = self.pos;
                     while self.pos < self.source.len() {
                         let c = self.source[self.pos..].chars().next().unwrap();
-                        if c == '{' {
+                        if in_esc {
+                            in_esc = false;
+                        } else if (in_dq || in_sq) && c == '\\' {
+                            in_esc = true;
+                        } else if in_dq {
+                            if c == '"' {
+                                in_dq = false;
+                            }
+                        } else if in_sq {
+                            if c == '\'' {
+                                in_sq = false;
+                            }
+                        } else if c == '"' {
+                            in_dq = true;
+                        } else if c == '\'' {
+                            in_sq = true;
+                        } else if c == '{' {
                             brace_count += 1;
                         } else if c == '}' {
                             brace_count -= 1;
@@ -643,6 +675,17 @@ impl<'a> Lexer<'a> {
                     }
 
                     let expr_substring = &self.source[expr_text_start..self.pos];
+                    if expr_substring.trim().is_empty() {
+                        let span = Span::new(expr_start_pos, self.pos + 1);
+                        let diag = Diagnostic::new(
+                            DiagnosticLevel::Error,
+                            ErrorCode::E0021,
+                            "Empty interpolation '{}' is not allowed; escape literal braces as '\\{' or '{{'".to_string(),
+                            span,
+                        );
+                        reporter.report(diag);
+                        return Err(());
+                    }
                     let mut inner_lexer = Lexer::new(expr_substring);
                     let mut inner_reporter = DiagnosticReporter::new();
                     match inner_lexer.lex(&mut inner_reporter) {
@@ -658,27 +701,16 @@ impl<'a> Lexer<'a> {
                             }
                         }
                         Err(inner_diags) => {
-                            if is_explicit {
-                                for diag in inner_diags {
-                                    let mut adjusted = diag.clone();
-                                    adjusted.span = Span::new(
-                                        expr_text_start + diag.span.start,
-                                        expr_text_start + diag.span.end,
-                                    );
-                                    reporter.report(adjusted);
-                                }
-                                return Err(());
-                            } else {
-                                // For standard double-quoted strings (e.g. JSON strings),
-                                // if `{...}` is not valid TechScript code, keep it as literal text.
-                                self.token_queue.pop();
-                                text_buf.push('{');
-                                text_buf.push_str(expr_substring);
-                                text_buf.push('}');
-                                self.pos += 1; // skip `}`
-                                text_start = self.pos;
-                                continue;
+                            let _ = is_explicit;
+                            for diag in inner_diags {
+                                let mut adjusted = diag.clone();
+                                adjusted.span = Span::new(
+                                    expr_text_start + diag.span.start,
+                                    expr_text_start + diag.span.end,
+                                );
+                                reporter.report(adjusted);
                             }
+                            return Err(());
                         }
                     }
 
@@ -706,11 +738,20 @@ impl<'a> Lexer<'a> {
                         return Err(());
                     }
                     let next_c = remaining.chars().nth(1).unwrap();
-                    if next_c == '{' || next_c == '}' {
-                        text_buf.push(next_c);
-                    } else {
-                        text_buf.push('\\');
-                        text_buf.push(next_c);
+                    match next_c {
+                        'n' => text_buf.push('\n'),
+                        't' => text_buf.push('\t'),
+                        'r' => text_buf.push('\r'),
+                        '\\' => text_buf.push('\\'),
+                        '"' => text_buf.push('"'),
+                        '\'' => text_buf.push('\''),
+                        '0' => text_buf.push('\0'),
+                        '{' => text_buf.push('{'),
+                        '}' => text_buf.push('}'),
+                        other => {
+                            text_buf.push('\\');
+                            text_buf.push(other);
+                        }
                     }
                     self.pos += 1 + next_c.len_utf8();
                 } else {
@@ -763,6 +804,48 @@ impl<'a> Lexer<'a> {
         reporter.report(diag);
         Err(())
     }
+
+    fn scan_single_quoted_string(&mut self, reporter: &mut DiagnosticReporter) -> Result<(), ()> {
+        let start_pos = self.pos;
+        self.pos += 1; // skip starting `'`
+        while self.pos < self.source.len() {
+            let remaining = &self.source[self.pos..];
+            if remaining.starts_with('\'') {
+                self.pos += 1;
+                let raw_lexeme = &self.source[start_pos..self.pos];
+                self.token_queue.push(Token::new(
+                    TokenKind::StringLiteral,
+                    raw_lexeme.to_string(),
+                    Span::new(start_pos, self.pos),
+                ));
+                return Ok(());
+            }
+            let c = remaining.chars().next().unwrap();
+            if c == '\\' {
+                if remaining.len() < 2 {
+                    let span = Span::new(self.pos, self.pos + 1);
+                    reporter.report(Diagnostic::new(
+                        DiagnosticLevel::Error,
+                        ErrorCode::E0021,
+                        "Trailing backslash escape inside string".to_string(),
+                        span,
+                    ));
+                    return Err(());
+                }
+                let next_c = remaining[1..].chars().next().unwrap();
+                self.pos += 1 + next_c.len_utf8();
+            } else {
+                self.pos += c.len_utf8();
+            }
+        }
+        reporter.report(Diagnostic::new(
+            DiagnosticLevel::Error,
+            ErrorCode::E0021,
+            "Unterminated single-quoted string literal".to_string(),
+            Span::new(start_pos, self.source.len()),
+        ));
+        Err(())
+    }
 }
 
 /// Helper function to scan source code directly.
@@ -805,7 +888,15 @@ impl<'a> Lexer<'a> {
                 self.pos += len;
                 continue;
             }
-            if remaining.starts_with("//") && is_comment_start(remaining) {
+            if (remaining.starts_with("///")
+                || remaining.starts_with("//!")
+                || (remaining.starts_with("//")
+                    && self.source[..self.pos]
+                        .rsplit('\n')
+                        .next()
+                        .map_or(true, |l| l.trim().is_empty())))
+                && is_comment_start(remaining)
+            {
                 let len = remaining.find('\n').unwrap_or(remaining.len());
                 self.pos += len;
                 continue;

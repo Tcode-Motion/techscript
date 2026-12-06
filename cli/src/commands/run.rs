@@ -138,51 +138,17 @@ pub fn execute_with_perms(
         _ => BuildProfile::Debug,
     };
 
-    // Resolve execution backend
+    // Resolve execution backend (no content-based heuristic routing for .txs files)
     let backend = if native {
         ExecutionBackend::Native
     } else {
-        let mut default_backend = "vm";
-        if desc.role == techscript_common::SourceRole::Web
+        let default_backend = if desc.role == techscript_common::SourceRole::Web
             || desc.role == techscript_common::SourceRole::Scene3D
         {
-            default_backend = "interpreter";
-        } else if let Ok(content) = std::fs::read_to_string(file_path) {
-            let dsl_keywords = [
-                "website",
-                "canvas",
-                "logo",
-                "window",
-                "dialog",
-                "menu",
-                "make a website",
-                "page",
-                "database",
-                "when",
-            ];
-            let mut use_interpreter = false;
-            for line in content.lines() {
-                let trimmed = line.trim();
-                if dsl_keywords.iter().any(|&kw| trimmed.starts_with(kw)) {
-                    use_interpreter = true;
-                    break;
-                }
-            }
-
-            if !use_interpreter {
-                let interpreter_keywords = ["class", "struct", "enum"];
-                let words: std::collections::HashSet<&str> = content
-                    .split(|c: char| !c.is_alphanumeric() && c != '_')
-                    .collect();
-                if interpreter_keywords.iter().any(|kw| words.contains(kw)) {
-                    use_interpreter = true;
-                }
-            }
-
-            if use_interpreter {
-                default_backend = "interpreter";
-            }
-        }
+            "interpreter"
+        } else {
+            "vm"
+        };
         match backend_str
             .unwrap_or(default_backend)
             .to_lowercase()

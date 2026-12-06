@@ -582,9 +582,12 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Removes bounding quotes from standard string literals.
+    /// Removes bounding quotes from standard string literals and decodes escapes.
     fn clean_string_literal(&self, lexeme: &str) -> String {
-        let inner = if lexeme.len() >= 2 && lexeme.starts_with('"') && lexeme.ends_with('"') {
+        let inner = if lexeme.len() >= 2
+            && ((lexeme.starts_with('"') && lexeme.ends_with('"'))
+                || (lexeme.starts_with('\'') && lexeme.ends_with('\'')))
+        {
             &lexeme[1..lexeme.len() - 1]
         } else {
             lexeme
@@ -594,8 +597,20 @@ impl<'a> Parser<'a> {
         while let Some(c) = chars.next() {
             if c == '\\' {
                 if let Some(&next_c) = chars.peek() {
-                    if next_c == '{' || next_c == '}' {
-                        out.push(next_c);
+                    let decoded = match next_c {
+                        'n' => Some('\n'),
+                        't' => Some('\t'),
+                        'r' => Some('\r'),
+                        '\\' => Some('\\'),
+                        '"' => Some('"'),
+                        '\'' => Some('\''),
+                        '0' => Some('\0'),
+                        '{' => Some('{'),
+                        '}' => Some('}'),
+                        _ => None,
+                    };
+                    if let Some(ch) = decoded {
+                        out.push(ch);
                         chars.next();
                         continue;
                     }

@@ -1,13 +1,13 @@
 [package]
 name = "techscript_stdlib"
-version = "2.4.1"
+version = "2.5.0"
 license = "Apache-2.0"
 edition = "2021"
 description = "Extended modular libraries (io, math, string, file, web) for TechScript 2.0"
 
 [dependencies]
 techscript_runtime = { path = "../runtime/runtime" }
-serde_json = { workspace = true }
+serde_json = { version = "1", features = ["preserve_order"] }
 serde = { workspace = true }
 indexmap = { version = "2", features = ["serde"] }
 ureq = { version = "2.10", default-features = false, features = ["json", "tls"] }

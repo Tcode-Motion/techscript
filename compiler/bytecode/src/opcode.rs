@@ -41,6 +41,7 @@ pub enum Opcode {
     LessEqual,
     Greater,
     GreaterEqual,
+    In,
 
     // ── Control Flow ────────────────────────────────────────────────────────
     Jump,
@@ -122,7 +123,8 @@ impl Opcode {
             | Opcode::Less
             | Opcode::LessEqual
             | Opcode::Greater
-            | Opcode::GreaterEqual => -1,
+            | Opcode::GreaterEqual
+            | Opcode::In => -1,
 
             Opcode::Jump => 0,
             Opcode::JumpIfTrue | Opcode::JumpIfFalse => -1,

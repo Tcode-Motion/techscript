@@ -339,9 +339,16 @@ impl Interpreter {
             "message".to_string(),
             RuntimeValue::Str(err.message.clone()),
         );
+        let kind_str = match &err.kind {
+            techscript_runtime::RuntimeErrorKind::DivisionByZero => "DivisionByZero",
+            techscript_runtime::RuntimeErrorKind::TypeMismatch { .. } => "TypeError",
+            techscript_runtime::RuntimeErrorKind::StackOverflow => "StackOverflow",
+            techscript_runtime::RuntimeErrorKind::UserError(_) => "UserError",
+            _ => "RuntimeError",
+        };
         err_map.insert(
             "kind".to_string(),
-            RuntimeValue::Str(format!("{:?}", err.kind)),
+            RuntimeValue::Str(kind_str.to_string()),
         );
         let err_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(err_map)),

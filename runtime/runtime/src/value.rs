@@ -633,7 +633,7 @@ impl RuntimeValue {
             Self::Null => write!(f, "none"),
             Self::Bool(b) => write!(f, "{}", b),
             Self::Int(i) => write!(f, "{}", i),
-            Self::Float(fl) => write!(f, "{}", fl),
+            Self::Float(fl) => write!(f, "{}", crate::format::format_float(*fl)),
             Self::Str(s) => write!(f, "{}", s),
             Self::List { items, .. } => {
                 let ptr = Rc::as_ptr(items) as usize;

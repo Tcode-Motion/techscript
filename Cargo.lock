@@ -3521,6 +3521,8 @@ version = "1.0.154"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6"
 dependencies = [
+ "foldhash 0.2.0",
+ "indexmap",
  "itoa",
  "memchr",
  "serde",
@@ -3794,7 +3796,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_android_runtime"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "android-activity",
  "android_log",
@@ -3818,7 +3820,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_ast"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3828,14 +3830,14 @@ dependencies = [
 
 [[package]]
 name = "techscript_builtins"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "techscript_interpreter",
 ]
 
 [[package]]
 name = "techscript_bytecode"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "bincode",
  "serde",
@@ -3852,7 +3854,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_cli"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "bincode",
@@ -3893,7 +3895,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_common"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3901,7 +3903,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_errors"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "techscript_common",
@@ -3909,7 +3911,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_formatter"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "techscript_ast",
  "techscript_common",
@@ -3921,14 +3923,14 @@ dependencies = [
 
 [[package]]
 name = "techscript_gc"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "techscript_interpreter",
 ]
 
 [[package]]
 name = "techscript_interpreter"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -3945,7 +3947,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_ir"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "criterion",
  "serde",
@@ -3961,7 +3963,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_lexer"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "logos",
  "serde",
@@ -3972,7 +3974,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_linter"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "techscript_ast",
  "techscript_common",
@@ -3983,7 +3985,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_llvm_backend"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "libc",
@@ -3998,7 +4000,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_lsp"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "criterion",
  "serde",
@@ -4016,7 +4018,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_module_resolver"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "techscript_common",
  "techscript_errors",
@@ -4024,14 +4026,14 @@ dependencies = [
 
 [[package]]
 name = "techscript_native_runtime"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "techscript_optimizer"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "techscript_ast",
@@ -4046,7 +4048,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_package_manager"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "criterion",
@@ -4058,7 +4060,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_packager"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -4072,7 +4074,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_parser"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "techscript_ast",
@@ -4084,7 +4086,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_runtime"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "indexmap",
  "serde",
@@ -4096,7 +4098,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_semantic"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "techscript_ast",
@@ -4111,7 +4113,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_stdlib"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "aes-gcm",
  "base64 0.23.1",
@@ -4151,7 +4153,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_syntax"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -4162,7 +4164,7 @@ dependencies = [
 
 [[package]]
 name = "techscript_vm"
-version = "2.4.0"
+version = "2.5.0"
 dependencies = [
  "bincode",
  "indexmap",

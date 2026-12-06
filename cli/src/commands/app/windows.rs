@@ -35,13 +35,52 @@ pub fn build(
         if is_release { "release" } else { "debug" }
     );
 
-    // Copy or link the TechScript executable runner as the host binary
-    if let Ok(current_exe) = std::env::current_exe() {
-        fs::copy(&current_exe, &target_exe)?;
-    } else {
-        // Fallback: create a dedicated host runner
-        fs::write(&target_exe, b"MZ\x90\x00TechScript Host Runner Binary")?;
+    let entry_path = project_dir.join(&manifest.app.entry);
+    if !entry_path.exists() {
+        anyhow::bail!(
+            "AppForge Windows build failed at source validation: entry file '{}' not found.",
+            entry_path.display()
+        );
     }
+    let source = fs::read_to_string(&entry_path).map_err(|e| {
+        anyhow::anyhow!(
+            "AppForge Windows build failed reading '{}': {}",
+            entry_path.display(),
+            e
+        )
+    })?;
+    let mut reporter = techscript_errors::DiagnosticReporter::new();
+    let tokens = techscript_lexer::lex(&source, &mut reporter).map_err(|e| {
+        anyhow::anyhow!(
+            "AppForge Windows build failed at lexer in '{}': {:?}",
+            entry_path.display(),
+            e
+        )
+    })?;
+    let program = techscript_parser::parse(&tokens, &mut reporter).map_err(|e| {
+        anyhow::anyhow!(
+            "AppForge Windows build failed at parser in '{}': {:?}",
+            entry_path.display(),
+            e
+        )
+    })?;
+    let mut analyzer = techscript_semantic::SemanticAnalyzer::new();
+    analyzer.analyze(program, &mut reporter).map_err(|e| {
+        anyhow::anyhow!(
+            "AppForge Windows build failed at semantic check in '{}': {:?}",
+            entry_path.display(),
+            e
+        )
+    })?;
+
+    // Copy the TechScript executable runner as the host binary
+    let current_exe = std::env::current_exe().map_err(|e| {
+        anyhow::anyhow!(
+            "AppForge Windows build failed locating host runner binary: {}",
+            e
+        )
+    })?;
+    fs::copy(&current_exe, &target_exe)?;
 
     let meta = fs::metadata(&target_exe)?;
     let size = meta.len();

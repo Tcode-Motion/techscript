@@ -16,6 +16,7 @@ use ureq::Resolver;
 use url::Url;
 
 pub static SERVER_RUNNING: AtomicBool = AtomicBool::new(false);
+pub static SUPPRESS_AUTO_START: AtomicBool = AtomicBool::new(false);
 pub static PAGE_CONTENT: Mutex<String> = Mutex::new(String::new());
 
 /// Verify that an IP address is public and safe (prevent SSRF attacks).
@@ -119,6 +120,9 @@ fn apply_security_headers<R: std::io::Read>(
 
 /// Starts the WebForge local HTTP server.
 pub fn start_webforge_server(port: u16) -> Result<RuntimeValue, RuntimeError> {
+    if SUPPRESS_AUTO_START.load(Ordering::SeqCst) {
+        return Ok(RuntimeValue::Str("Auto-start suppressed".to_string()));
+    }
     if SERVER_RUNNING.load(Ordering::SeqCst) {
         return Ok(RuntimeValue::Str("Server already running".to_string()));
     }

@@ -178,6 +178,85 @@ impl StdlibRegistry {
         );
 
         exports.insert(
+            "lines".to_string(),
+            Rc::new(StdFunction {
+                name: "lines".to_string(),
+                arity: 1,
+                callback: |_ctx, args| {
+                    let s = args[0].try_into_string()?;
+                    let out: Vec<RuntimeValue> = s
+                        .split("\r\n")
+                        .flat_map(|seg| seg.split(['\n', '\r']))
+                        .map(|l| RuntimeValue::Str(l.to_string()))
+                        .collect();
+                    Ok(RuntimeValue::List {
+                        items: Rc::new(std::cell::RefCell::new(out)),
+                        is_const: false,
+                    })
+                },
+            }),
+        );
+
+        exports.insert(
+            "starts_with".to_string(),
+            Rc::new(StdFunction {
+                name: "starts_with".to_string(),
+                arity: 2,
+                callback: |_ctx, args| {
+                    let s = args[0].try_into_string()?;
+                    let p = args[1].try_into_string()?;
+                    Ok(RuntimeValue::Bool(s.starts_with(&p)))
+                },
+            }),
+        );
+
+        exports.insert(
+            "ends_with".to_string(),
+            Rc::new(StdFunction {
+                name: "ends_with".to_string(),
+                arity: 2,
+                callback: |_ctx, args| {
+                    let s = args[0].try_into_string()?;
+                    let p = args[1].try_into_string()?;
+                    Ok(RuntimeValue::Bool(s.ends_with(&p)))
+                },
+            }),
+        );
+
+        exports.insert(
+            "index_of".to_string(),
+            Rc::new(StdFunction {
+                name: "index_of".to_string(),
+                arity: 2,
+                callback: |_ctx, args| {
+                    let s = args[0].try_into_string()?;
+                    let sub = args[1].try_into_string()?;
+                    let idx = match s.find(&sub) {
+                        Some(byte_idx) => s[..byte_idx].chars().count() as i64,
+                        None => -1,
+                    };
+                    Ok(RuntimeValue::Int(idx))
+                },
+            }),
+        );
+
+        exports.insert(
+            "format_number".to_string(),
+            Rc::new(StdFunction {
+                name: "format_number".to_string(),
+                arity: 3,
+                callback: |_ctx, args| {
+                    let num = args[0].try_into_float()?;
+                    let decimals = args[1].try_into_int()?.max(0) as usize;
+                    let sep = args[2].try_into_string()?;
+                    Ok(RuntimeValue::Str(techscript_runtime::format::format_number(
+                        num, decimals, &sep,
+                    )))
+                },
+            }),
+        );
+
+        exports.insert(
             "from_int".to_string(),
             Rc::new(StdFunction {
                 name: "from_int".to_string(),

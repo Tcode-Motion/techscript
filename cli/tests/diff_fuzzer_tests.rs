@@ -146,17 +146,29 @@ fn gen_block(rng: &mut Rng, vars: &mut Vec<&'static str>, indent: usize, depth: 
 fn generate_program(seed: u64) -> String {
     let mut rng = Rng::new(seed);
     let mut src = String::new();
-    let mut vars: Vec<&'static str> = vec!["a", "b"];
+    let mut vars: Vec<&'static str> = vec!["a", "b", "m"];
     src.push_str(&format!("a is {}\n", *rng.pick(&[-3, 0, 1, 2, 5, 7])));
     src.push_str(&format!("b is {}\n", *rng.pick(&["0", "1", "2", "1.5", "\"hi\""])));
+    src.push_str("m is {\"k1\": 10, \"k2\": \"v2\"}\n");
+
+    if rng.range(3) == 0 {
+        src.push_str("enum Mode\n    Fast\n    Safe\nend\n");
+        src.push_str("say Mode.Fast == Mode.Safe\n");
+    }
 
     if rng.range(3) == 0 {
         src.push_str("to helper(x, y):\n");
         src.push_str("    try:\n");
         src.push_str(&format!("        return {}\n", gen_expr(&mut rng, &["x", "y"], 1)));
         src.push_str("    catch e:\n");
-        src.push_str("        return 0\n");
+        src.push_str("        return e.kind\n");
         src.push_str("say helper(a, b)\n");
+    }
+
+    if rng.range(4) == 0 {
+        src.push_str("say \"k1={m} sum={1 + 2}\"\n");
+        src.push_str("xs is [[1, 2], [3, 4]]\n");
+        src.push_str("say xs[1][0]\n");
     }
 
     src.push_str(&gen_block(&mut rng, &mut vars, 0, 0));
@@ -224,8 +236,12 @@ fn run_both_in_process(src: &str) -> Result<(bool, String, String, bool, String,
 
 #[test]
 fn test_b1_differential_fuzz_10000_programs() {
-    let total = 10_000u64;
+    let total: u64 = std::env::var("TECHSCRIPT_FUZZ_CASES")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(10_000);
     let mut executed = 0u64;
+    let mut shown_errs = 0u64;
     let mut divergences = Vec::new();
 
     for i in 0..total {
@@ -239,9 +255,7 @@ fn test_b1_differential_fuzz_10000_programs() {
                     break;
                 }
             }
-            Ok(Err(_compile_err)) => {
-                // Compile error on both is fine; skip
-            }
+            Ok(Err(_compile_err)) => {}
             Ok(Ok((vm_ok, vm_out, vm_err, int_ok, int_out, int_err))) => {
                 executed += 1;
                 if vm_ok != int_ok {
@@ -273,15 +287,15 @@ fn test_b1_differential_fuzz_10000_programs() {
     }
 
     assert!(
-        executed >= 5_000,
-        "Expected at least 5,000 executed fuzz programs, got {}",
-        executed
-    );
-    assert!(
         divergences.is_empty(),
         "Found {} differential fuzz divergences (executed {}):\n\n{}",
         divergences.len(),
         executed,
         divergences.join("\n---\n")
+    );
+    assert!(
+        executed >= 5_000,
+        "Expected at least 5,000 executed fuzz programs, got {}",
+        executed
     );
 }

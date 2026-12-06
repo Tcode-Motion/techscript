@@ -18,6 +18,8 @@ WORKLOADS = [
     "json_roundtrip",
     "sort_10k",
     "expense_tracker",
+    "word_freq_36k",
+    "log_parse_12k",
 ]
 
 
@@ -38,7 +40,7 @@ def measure(cmd, runs=3):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bin", default="target/release/tsc.exe" if os.name == "nt" else "target/release/tsc")
-    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--runs", type=int, default=5)
     args = parser.parse_args()
 
     repo = Path(__file__).resolve().parent.parent
@@ -62,7 +64,7 @@ def main():
     doc_path = repo / "docs" / "Performance.md"
     doc_path.parent.mkdir(parents=True, exist_ok=True)
     lines = [
-        "# TechScript v2.4.0 Performance Benchmarks",
+        "# TechScript v2.5.0 Performance Benchmarks",
         "",
         f"- **Machine:** {platform.system()} {platform.release()} ({platform.machine()})",
         f"- **Python:** {platform.python_version()}",

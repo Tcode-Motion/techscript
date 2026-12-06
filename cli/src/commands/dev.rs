@@ -139,6 +139,8 @@ pub fn execute(file_opt: Option<&str>, port_opt: Option<u16>) -> ExitCode {
         }
     };
 
+    techscript_stdlib::web::server::SUPPRESS_AUTO_START
+        .store(true, std::sync::atomic::Ordering::SeqCst);
     let mut interpreter = techscript_interpreter::Interpreter::new();
     if let Err(e) = interpreter.interpret(&program) {
         eprintln!("Runtime Evaluation Error: {:?}", e);
@@ -156,17 +158,31 @@ pub fn execute(file_opt: Option<&str>, port_opt: Option<u16>) -> ExitCode {
                     for entry in entries.flatten() {
                         let sub_path = entry.path();
                         if techscript_common::is_supported_source_file(&sub_path) {
-                            if let Ok(sub_content) = std::fs::read_to_string(&sub_path) {
-                                let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
-                                if let Ok(sub_tokens) =
-                                    techscript_lexer::lex(&sub_content, &mut sub_reporter)
-                                {
-                                    if let Ok(sub_prog) =
-                                        techscript_parser::parse(&sub_tokens, &mut sub_reporter)
-                                    {
-                                        let _ = interpreter.interpret(&sub_prog);
-                                    }
+                            let sub_content = match std::fs::read_to_string(&sub_path) {
+                                Ok(c) => c,
+                                Err(e) => {
+                                    eprintln!("Error reading {}: {}", sub_path.display(), e);
+                                    return ExitCode::IoError;
                                 }
+                            };
+                            let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
+                            let sub_tokens = match techscript_lexer::lex(&sub_content, &mut sub_reporter) {
+                                Ok(t) => t,
+                                Err(e) => {
+                                    eprintln!("Lexer errors in {}: {:?}", sub_path.display(), e);
+                                    return ExitCode::CompilationError;
+                                }
+                            };
+                            let sub_prog = match techscript_parser::parse(&sub_tokens, &mut sub_reporter) {
+                                Ok(p) => p,
+                                Err(e) => {
+                                    eprintln!("Syntax parsing error in {}: {:?}", sub_path.display(), e);
+                                    return ExitCode::CompilationError;
+                                }
+                            };
+                            if let Err(e) = interpreter.interpret(&sub_prog) {
+                                eprintln!("Runtime Evaluation Error in {}: {:?}", sub_path.display(), e);
+                                return ExitCode::Failure;
                             }
                         }
                     }
@@ -178,6 +194,8 @@ pub fn execute(file_opt: Option<&str>, port_opt: Option<u16>) -> ExitCode {
     // Render the complete WebForge HTML document and initialize the server
     let html = techscript_stdlib::web::web_render_html_pub(&interpreter.ctx);
     *techscript_stdlib::web::server::PAGE_CONTENT.lock().unwrap() = html;
+    techscript_stdlib::web::server::SUPPRESS_AUTO_START
+        .store(false, std::sync::atomic::Ordering::SeqCst);
     if let Err(e) = techscript_stdlib::web::server::start_webforge_server(port) {
         eprintln!("Failed to start dev server on port {}: {}", port, e);
         return ExitCode::Failure;

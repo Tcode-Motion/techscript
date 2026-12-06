@@ -1,0 +1,687 @@
+# TechScript Self-Hosting Compiler (v2.5.0)
+# Written in pure canonical TechScript (.txs): Lexer -> Parser -> Bytecode Emitter -> Stack VM.
+
+use std.file
+use std.string
+use std.collections
+use std.json
+use std.env
+
+# ── Lexer ──────────────────────────────────────────────────────────────────────
+
+to is_digit(ch):
+    if length(ch) != 1:
+        return false
+    return ch in "0123456789"
+
+to is_alpha(ch):
+    if length(ch) != 1:
+        return false
+    return ch in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_"
+
+to is_alnum(ch):
+    return is_alpha(ch) or is_digit(ch)
+
+to is_keyword(word):
+    kws is ["is", "becomes", "constant", "to", "return", "say", "if", "else", "while", "for", "in", "repeat", "times", "and", "or", "not", "true", "false", "null", "use"]
+    return word in kws
+
+to tok(kind, val, line):
+    return {"kind": kind, "val": val, "line": line}
+
+to scan_string(src, n, start_i, line, quote):
+    i is start_i + 1
+    buf is ""
+    reading is true
+    while reading and i < n:
+        c is src[i]
+        if c == quote:
+            i becomes i + 1
+            reading becomes false
+        else if c == "\\" and i + 1 < n:
+            nxt is src[i + 1]
+            if nxt == "n":
+                buf becomes buf + "\n"
+            else if nxt == "t":
+                buf becomes buf + "\t"
+            else if nxt == "r":
+                buf becomes buf + "\r"
+            else:
+                buf becomes buf + nxt
+            i becomes i + 2
+        else:
+            if c == "\n":
+                line becomes line + 1
+            buf becomes buf + c
+            i becomes i + 1
+    return {"val": buf, "i": i, "line": line}
+
+to scan_number(src, n, start_i):
+    i is start_i
+    is_flt is false
+    while i < n and is_digit(src[i]):
+        i becomes i + 1
+    if i + 1 < n and src[i] == "." and is_digit(src[i + 1]):
+        is_flt becomes true
+        i becomes i + 1
+        while i < n and is_digit(src[i]):
+            i becomes i + 1
+    num_str is ""
+    k is start_i
+    while k < i:
+        num_str becomes num_str + src[k]
+        k becomes k + 1
+    kind is "INT"
+    if is_flt:
+        kind becomes "FLOAT"
+    return {"kind": kind, "val": num_str, "i": i}
+
+to tokenize(src):
+    tokens is []
+    indent_stack is [0]
+    n is length(src)
+    i is 0
+    line is 1
+    at_line_start is true
+
+    while i < n:
+        if at_line_start:
+            spaces is 0
+            scanning_ws is true
+            while scanning_ws and i < n:
+                ch is src[i]
+                if ch == " ":
+                    spaces becomes spaces + 1
+                    i becomes i + 1
+                else if ch == "\t":
+                    spaces becomes spaces + 4
+                    i becomes i + 1
+                else if ch == "\r":
+                    i becomes i + 1
+                else:
+                    scanning_ws becomes false
+
+            if i < n:
+                ch is src[i]
+                if ch == "\n":
+                    i becomes i + 1
+                    line becomes line + 1
+                else if ch == "#":
+                    while i < n and src[i] != "\n":
+                        i becomes i + 1
+                    if i < n:
+                        i becomes i + 1
+                        line becomes line + 1
+                else:
+                    top_indent is indent_stack[length(indent_stack) - 1]
+                    if spaces > top_indent:
+                        collections.push(indent_stack, spaces)
+                        collections.push(tokens, tok("INDENT", "", line))
+                    else:
+                        while spaces < indent_stack[length(indent_stack) - 1]:
+                            collections.pop(indent_stack)
+                            collections.push(tokens, tok("DEDENT", "", line))
+                    at_line_start becomes false
+        else:
+            ch is src[i]
+            done_tok is false
+            if ch == " " or ch == "\t" or ch == "\r":
+                i becomes i + 1
+                done_tok becomes true
+            if not done_tok and ch == "\n":
+                collections.push(tokens, tok("NEWLINE", "", line))
+                i becomes i + 1
+                line becomes line + 1
+                at_line_start becomes true
+                done_tok becomes true
+            if not done_tok and ch == "#":
+                while i < n and src[i] != "\n":
+                    i becomes i + 1
+                done_tok becomes true
+            if not done_tok and (ch == "\"" or ch == "'"):
+                res is scan_string(src, n, i, line, ch)
+                collections.push(tokens, tok("STR", res["val"], res["line"]))
+                i becomes res["i"]
+                line becomes res["line"]
+                done_tok becomes true
+            if not done_tok and is_digit(ch):
+                res is scan_number(src, n, i)
+                collections.push(tokens, tok(res["kind"], res["val"], line))
+                i becomes res["i"]
+                done_tok becomes true
+            if not done_tok and is_alpha(ch):
+                word is ""
+                while i < n and is_alnum(src[i]):
+                    word becomes word + src[i]
+                    i becomes i + 1
+                if is_keyword(word):
+                    collections.push(tokens, tok("KW", word, line))
+                else:
+                    collections.push(tokens, tok("IDENT", word, line))
+                done_tok becomes true
+            if not done_tok:
+                two is ""
+                if i + 1 < n:
+                    two becomes ch + src[i + 1]
+                if two == "==" or two == "!=" or two == "<=" or two == ">=":
+                    collections.push(tokens, tok("OP", two, line))
+                    i becomes i + 2
+                else if ch == "+" or ch == "-" or ch == "*" or ch == "/" or ch == "%" or ch == "<" or ch == ">" or ch == "(" or ch == ")" or ch == "[" or ch == "]" or ch == ":" or ch == "," or ch == ".":
+                    collections.push(tokens, tok("OP", ch, line))
+                    i becomes i + 1
+                else:
+                    i becomes i + 1
+
+    if not at_line_start:
+        collections.push(tokens, tok("NEWLINE", "", line))
+    while length(indent_stack) > 1:
+        collections.pop(indent_stack)
+        collections.push(tokens, tok("DEDENT", "", line))
+    collections.push(tokens, tok("EOF", "", line))
+    return tokens
+
+# ── Parser ─────────────────────────────────────────────────────────────────────
+
+to make_parser(tokens):
+    return {"tokens": tokens, "pos": 0}
+
+to peek(p):
+    return p["tokens"][p["pos"]]
+
+to advance(p):
+    t is p["tokens"][p["pos"]]
+    p["pos"] becomes p["pos"] + 1
+    return t
+
+to skip_newlines(p):
+    while peek(p)["kind"] == "NEWLINE":
+        advance(p)
+
+to match_kw(p, kw):
+    t is peek(p)
+    if t["kind"] == "KW" and t["val"] == kw:
+        advance(p)
+        return true
+    return false
+
+to match_op(p, op):
+    t is peek(p)
+    if t["kind"] == "OP" and t["val"] == op:
+        advance(p)
+        return true
+    return false
+
+to parse_primary(p):
+    t is peek(p)
+    if t["kind"] == "INT":
+        advance(p)
+        return {"kind": "Int", "val": to_int(t["val"])}
+    if t["kind"] == "FLOAT":
+        advance(p)
+        return {"kind": "Float", "val": to_float(t["val"])}
+    if t["kind"] == "STR":
+        advance(p)
+        return {"kind": "Str", "val": t["val"]}
+    if t["kind"] == "KW" and t["val"] == "true":
+        advance(p)
+        return {"kind": "Bool", "val": true}
+    if t["kind"] == "KW" and t["val"] == "false":
+        advance(p)
+        return {"kind": "Bool", "val": false}
+    if t["kind"] == "KW" and t["val"] == "null":
+        advance(p)
+        return {"kind": "Null"}
+    if match_op(p, "("):
+        e is parse_expr(p)
+        match_op(p, ")")
+        return e
+    if match_op(p, "["):
+        items is []
+        if not match_op(p, "]"):
+            collections.push(items, parse_expr(p))
+            while match_op(p, ","):
+                collections.push(items, parse_expr(p))
+            match_op(p, "]")
+        return {"kind": "List", "items": items}
+    if t["kind"] == "IDENT":
+        advance(p)
+        expr is {"kind": "Ident", "name": t["val"]}
+        postfix is true
+        while postfix:
+            if match_op(p, "("):
+                args is []
+                if not match_op(p, ")"):
+                    collections.push(args, parse_expr(p))
+                    while match_op(p, ","):
+                        collections.push(args, parse_expr(p))
+                    match_op(p, ")")
+                if expr["kind"] == "Ident":
+                    expr becomes {"kind": "Call", "name": expr["name"], "args": args}
+                else:
+                    expr becomes {"kind": "CallExpr", "callee": expr, "args": args}
+            else if match_op(p, "["):
+                idx is parse_expr(p)
+                match_op(p, "]")
+                expr becomes {"kind": "Index", "base": expr, "idx": idx}
+            else if match_op(p, "."):
+                m is advance(p)["val"]
+                expr becomes {"kind": "Member", "base": expr, "field": m}
+            else:
+                postfix becomes false
+        return expr
+    advance(p)
+    return {"kind": "Null"}
+
+to parse_unary(p):
+    if match_op(p, "-"):
+        return {"kind": "Unary", "op": "-", "expr": parse_unary(p)}
+    if match_kw(p, "not"):
+        return {"kind": "Unary", "op": "not", "expr": parse_unary(p)}
+    return parse_primary(p)
+
+to parse_mul(p):
+    left is parse_unary(p)
+    looping is true
+    while looping:
+        if match_op(p, "*"):
+            left becomes {"kind": "Bin", "op": "*", "left": left, "right": parse_unary(p)}
+        else if match_op(p, "/"):
+            left becomes {"kind": "Bin", "op": "/", "left": left, "right": parse_unary(p)}
+        else if match_op(p, "%"):
+            left becomes {"kind": "Bin", "op": "%", "left": left, "right": parse_unary(p)}
+        else:
+            looping becomes false
+    return left
+
+to parse_add(p):
+    left is parse_mul(p)
+    looping is true
+    while looping:
+        if match_op(p, "+"):
+            left becomes {"kind": "Bin", "op": "+", "left": left, "right": parse_mul(p)}
+        else if match_op(p, "-"):
+            left becomes {"kind": "Bin", "op": "-", "left": left, "right": parse_mul(p)}
+        else:
+            looping becomes false
+    return left
+
+to parse_cmp(p):
+    left is parse_add(p)
+    looping is true
+    while looping:
+        if match_op(p, "=="):
+            left becomes {"kind": "Bin", "op": "==", "left": left, "right": parse_add(p)}
+        else if match_op(p, "!="):
+            left becomes {"kind": "Bin", "op": "!=", "left": left, "right": parse_add(p)}
+        else if match_op(p, "<"):
+            left becomes {"kind": "Bin", "op": "<", "left": left, "right": parse_add(p)}
+        else if match_op(p, "<="):
+            left becomes {"kind": "Bin", "op": "<=", "left": left, "right": parse_add(p)}
+        else if match_op(p, ">"):
+            left becomes {"kind": "Bin", "op": ">", "left": left, "right": parse_add(p)}
+        else if match_op(p, ">="):
+            left becomes {"kind": "Bin", "op": ">=", "left": left, "right": parse_add(p)}
+        else:
+            looping becomes false
+    return left
+
+to parse_and(p):
+    left is parse_cmp(p)
+    while match_kw(p, "and"):
+        left becomes {"kind": "Bin", "op": "and", "left": left, "right": parse_cmp(p)}
+    return left
+
+to parse_expr(p):
+    left is parse_and(p)
+    while match_kw(p, "or"):
+        left becomes {"kind": "Bin", "op": "or", "left": left, "right": parse_and(p)}
+    return left
+
+to parse_block(p):
+    skip_newlines(p)
+    stmts is []
+    if peek(p)["kind"] == "INDENT":
+        advance(p)
+        skip_newlines(p)
+        while peek(p)["kind"] != "DEDENT" and peek(p)["kind"] != "EOF":
+            collections.push(stmts, parse_stmt(p))
+            skip_newlines(p)
+        if peek(p)["kind"] == "DEDENT":
+            advance(p)
+    return stmts
+
+to parse_stmt(p):
+    skip_newlines(p)
+    if match_kw(p, "use"):
+        mod_parts is [advance(p)["val"]]
+        while match_op(p, "."):
+            collections.push(mod_parts, advance(p)["val"])
+        skip_newlines(p)
+        return {"kind": "Use", "parts": mod_parts}
+    if match_kw(p, "say"):
+        e is parse_expr(p)
+        skip_newlines(p)
+        return {"kind": "Say", "expr": e}
+    if match_kw(p, "return"):
+        e is parse_expr(p)
+        skip_newlines(p)
+        return {"kind": "Return", "expr": e}
+    if match_kw(p, "constant"):
+        name is advance(p)["val"]
+        match_kw(p, "is")
+        e is parse_expr(p)
+        skip_newlines(p)
+        return {"kind": "VarDecl", "name": name, "expr": e}
+    if match_kw(p, "to"):
+        name is advance(p)["val"]
+        match_op(p, "(")
+        params is []
+        if not match_op(p, ")"):
+            collections.push(params, advance(p)["val"])
+            while match_op(p, ","):
+                collections.push(params, advance(p)["val"])
+            match_op(p, ")")
+        match_op(p, ":")
+        body is parse_block(p)
+        return {"kind": "FuncDecl", "name": name, "params": params, "body": body}
+    if match_kw(p, "if"):
+        cond is parse_expr(p)
+        match_op(p, ":")
+        then_b is parse_block(p)
+        else_b is []
+        skip_newlines(p)
+        if match_kw(p, "else"):
+            if peek(p)["kind"] == "KW" and peek(p)["val"] == "if":
+                else_b becomes [parse_stmt(p)]
+            else:
+                match_op(p, ":")
+                else_b becomes parse_block(p)
+        return {"kind": "If", "cond": cond, "then": then_b, "else": else_b}
+    if match_kw(p, "while"):
+        cond is parse_expr(p)
+        match_op(p, ":")
+        body is parse_block(p)
+        return {"kind": "While", "cond": cond, "body": body}
+    if match_kw(p, "repeat"):
+        count is parse_expr(p)
+        match_kw(p, "times")
+        match_op(p, ":")
+        body is parse_block(p)
+        return {"kind": "Repeat", "count": count, "body": body}
+    if peek(p)["kind"] == "IDENT":
+        saved is p["pos"]
+        name is advance(p)["val"]
+        if match_kw(p, "is"):
+            e is parse_expr(p)
+            skip_newlines(p)
+            return {"kind": "VarDecl", "name": name, "expr": e}
+        if match_kw(p, "becomes"):
+            e is parse_expr(p)
+            skip_newlines(p)
+            return {"kind": "Assign", "name": name, "expr": e}
+        p["pos"] becomes saved
+    e is parse_expr(p)
+    skip_newlines(p)
+    return {"kind": "ExprStmt", "expr": e}
+
+to parse_program(tokens):
+    p is make_parser(tokens)
+    stmts is []
+    skip_newlines(p)
+    while peek(p)["kind"] != "EOF":
+        collections.push(stmts, parse_stmt(p))
+        skip_newlines(p)
+    return {"kind": "Program", "stmts": stmts}
+
+# ── Bytecode Compiler ──────────────────────────────────────────────────────────
+
+to emit(code, op, arg):
+    collections.push(code, {"op": op, "arg": arg})
+    return length(code) - 1
+
+to compile_expr(e, code):
+    k is e["kind"]
+    if k == "Int" or k == "Float" or k == "Str" or k == "Bool" or k == "Null":
+        v is null
+        if k != "Null":
+            v becomes e["val"]
+        emit(code, "PUSH_CONST", v)
+    else if k == "Ident":
+        emit(code, "LOAD", e["name"])
+    else if k == "List":
+        for item in e["items"]:
+            compile_expr(item, code)
+        emit(code, "MAKE_LIST", length(e["items"]))
+    else if k == "Index":
+        compile_expr(e["base"], code)
+        compile_expr(e["idx"], code)
+        emit(code, "INDEX", 0)
+    else if k == "Unary":
+        compile_expr(e["expr"], code)
+        if e["op"] == "-":
+            emit(code, "NEG", 0)
+        else:
+            emit(code, "NOT", 0)
+    else if k == "Bin":
+        compile_expr(e["left"], code)
+        compile_expr(e["right"], code)
+        emit(code, "BIN", e["op"])
+    else if k == "Call":
+        for a in e["args"]:
+            compile_expr(a, code)
+        emit(code, "CALL", {"name": e["name"], "argc": length(e["args"])})
+    else:
+        emit(code, "PUSH_CONST", null)
+
+to compile_stmts(stmts, code, funcs):
+    for s in stmts:
+        k is s["kind"]
+        if k == "VarDecl" or k == "Assign":
+            compile_expr(s["expr"], code)
+            emit(code, "STORE", s["name"])
+        else if k == "Say":
+            compile_expr(s["expr"], code)
+            emit(code, "SAY", 0)
+        else if k == "Return":
+            compile_expr(s["expr"], code)
+            emit(code, "RET", 0)
+        else if k == "ExprStmt":
+            compile_expr(s["expr"], code)
+            emit(code, "POP", 0)
+        else if k == "If":
+            compile_expr(s["cond"], code)
+            j_false is emit(code, "JUMP_IF_FALSE", 0)
+            compile_stmts(s["then"], code, funcs)
+            j_end is emit(code, "JUMP", 0)
+            code[j_false]["arg"] becomes length(code)
+            compile_stmts(s["else"], code, funcs)
+            code[j_end]["arg"] becomes length(code)
+        else if k == "While":
+            loop_start is length(code)
+            compile_expr(s["cond"], code)
+            j_exit is emit(code, "JUMP_IF_FALSE", 0)
+            compile_stmts(s["body"], code, funcs)
+            emit(code, "JUMP", loop_start)
+            code[j_exit]["arg"] becomes length(code)
+        else if k == "Repeat":
+            compile_expr(s["count"], code)
+            emit(code, "STORE", "__rep_cnt")
+            loop_start is length(code)
+            emit(code, "LOAD", "__rep_cnt")
+            emit(code, "PUSH_CONST", 0)
+            emit(code, "BIN", ">")
+            j_exit is emit(code, "JUMP_IF_FALSE", 0)
+            compile_stmts(s["body"], code, funcs)
+            emit(code, "LOAD", "__rep_cnt")
+            emit(code, "PUSH_CONST", 1)
+            emit(code, "BIN", "-")
+            emit(code, "STORE", "__rep_cnt")
+            emit(code, "JUMP", loop_start)
+            code[j_exit]["arg"] becomes length(code)
+        else if k == "FuncDecl":
+            f_code is []
+            compile_stmts(s["body"], f_code, funcs)
+            emit(f_code, "PUSH_CONST", null)
+            emit(f_code, "RET", 0)
+            funcs[s["name"]] becomes {"params": s["params"], "code": f_code}
+
+to compile_program(ast):
+    code is []
+    funcs is {}
+    compile_stmts(ast["stmts"], code, funcs)
+    emit(code, "HALT", 0)
+    return {"version": "2.5.0-selfhost", "main": code, "funcs": funcs}
+
+# ── Self-Hosted Bytecode VM ────────────────────────────────────────────────────
+
+to vm_exec(code, env, funcs):
+    stack is []
+    ip is 0
+    n is length(code)
+    while ip < n:
+        inst is code[ip]
+        op is inst["op"]
+        arg is inst["arg"]
+        ip becomes ip + 1
+        if op == "PUSH_CONST":
+            collections.push(stack, arg)
+        else if op == "POP":
+            if length(stack) > 0:
+                collections.pop(stack)
+        else if op == "LOAD":
+            collections.push(stack, env[arg])
+        else if op == "STORE":
+            env[arg] becomes collections.pop(stack)
+        else if op == "MAKE_LIST":
+            items is []
+            i is 0
+            while i < arg:
+                collections.push(items, 0)
+                i becomes i + 1
+            j is arg - 1
+            while j >= 0:
+                items[j] becomes collections.pop(stack)
+                j becomes j - 1
+            collections.push(stack, items)
+        else if op == "INDEX":
+            idx is collections.pop(stack)
+            base is collections.pop(stack)
+            collections.push(stack, base[idx])
+        else if op == "NEG":
+            v is collections.pop(stack)
+            collections.push(stack, 0 - v)
+        else if op == "NOT":
+            v is collections.pop(stack)
+            collections.push(stack, not v)
+        else if op == "BIN":
+            b is collections.pop(stack)
+            a is collections.pop(stack)
+            if arg == "+":
+                collections.push(stack, a + b)
+            else if arg == "-":
+                collections.push(stack, a - b)
+            else if arg == "*":
+                collections.push(stack, a * b)
+            else if arg == "/":
+                collections.push(stack, a / b)
+            else if arg == "%":
+                collections.push(stack, a % b)
+            else if arg == "==":
+                collections.push(stack, a == b)
+            else if arg == "!=":
+                collections.push(stack, a != b)
+            else if arg == "<":
+                collections.push(stack, a < b)
+            else if arg == "<=":
+                collections.push(stack, a <= b)
+            else if arg == ">":
+                collections.push(stack, a > b)
+            else if arg == ">=":
+                collections.push(stack, a >= b)
+            else if arg == "and":
+                collections.push(stack, a and b)
+            else if arg == "or":
+                collections.push(stack, a or b)
+        else if op == "SAY":
+            v is collections.pop(stack)
+            say v
+        else if op == "JUMP":
+            ip becomes arg
+        else if op == "JUMP_IF_FALSE":
+            c is collections.pop(stack)
+            if not c:
+                ip becomes arg
+        else if op == "CALL":
+            fname is arg["name"]
+            argc is arg["argc"]
+            fargs is []
+            i is 0
+            while i < argc:
+                collections.push(fargs, 0)
+                i becomes i + 1
+            j is argc - 1
+            while j >= 0:
+                fargs[j] becomes collections.pop(stack)
+                j becomes j - 1
+            if fname == "length":
+                collections.push(stack, length(fargs[0]))
+            else if fname == "to_string" or fname == "to_text":
+                collections.push(stack, "{fargs[0]}")
+            else if fname == "to_int":
+                collections.push(stack, to_int(fargs[0]))
+            else:
+                fdef is funcs[fname]
+                fenv is {}
+                pidx is 0
+                while pidx < length(fdef["params"]):
+                    fenv[fdef["params"][pidx]] becomes fargs[pidx]
+                    pidx becomes pidx + 1
+                collections.push(stack, vm_exec(fdef["code"], fenv, funcs))
+        else if op == "RET":
+            if length(stack) > 0:
+                return collections.pop(stack)
+            return null
+        else if op == "HALT":
+            return null
+    return null
+
+# ── Driver ─────────────────────────────────────────────────────────────────────
+
+to compile_file(in_path, out_path):
+    src is file.read(in_path)
+    tokens is tokenize(src)
+    ast is parse_program(tokens)
+    prog is compile_program(ast)
+    encoded is json.encode(prog)
+    file.write(out_path, encoded)
+    return prog
+
+args is env.args
+mode is ""
+arg1 is ""
+arg2 is ""
+arg_i is 0
+while arg_i < length(args):
+    if args[arg_i] == "--compile" and arg_i + 2 < length(args):
+        mode becomes "compile"
+        arg1 becomes args[arg_i + 1]
+        arg2 becomes args[arg_i + 2]
+    else if args[arg_i] == "--run" and arg_i + 1 < length(args):
+        mode becomes "run"
+        arg1 becomes args[arg_i + 1]
+    arg_i becomes arg_i + 1
+
+if mode == "compile":
+    compile_file(arg1, arg2)
+    say "Compiled {arg1} -> {arg2}"
+else if mode == "run":
+    src is file.read(arg1)
+    tokens is tokenize(src)
+    ast is parse_program(tokens)
+    prog is compile_program(ast)
+    vm_env is {}
+    vm_exec(prog["main"], vm_env, prog["funcs"])
+else:
+    say "TechScript Self-Hosting Compiler v2.5.0"
+    say "Usage: tsc run selfhost/compiler.txs --allow-all -- --compile <in.txs> <out.tbc>"
+    say "       tsc run selfhost/compiler.txs --allow-all -- --run <in.txs>"

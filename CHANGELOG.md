@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.6.0] - 2026-12-06 - **TechScript v2.6.0 - Native Speed, Interpreter Debugger & Real Self-Hosting**
+
+> **Release Tag:** `v2.6.0`
+> **Release Name:** `TechScript v2.6.0 - Native Speed, Interpreter Debugger & Real Self-Hosting`
+> **License:** Apache License 2.0
+
+### Added
+- **Cranelift native backend:** `tsc run --backend native` JIT-compiles the optimized IR to machine code. 50 of 66 examples run fully natively; unsupported constructs (closures, try/catch, struct/model/enum construction, casts, await, threads, >8 params/args) fall back to the VM with the reason printed. Verifier passes 66/66 in native mode.
+- **Interpreter debugger:** `tsc run --debug` with `--break <line>` (repeatable), `--trace` and `--trace-range START-END`. Statement trace with source lines, line breakpoints, and a stdin REPL supporting `print`, `locals`, `globals`, `break`, `step`, `continue`, `quit`.
+- **Executable self-host artifacts:** `tsc run file.tbc` executes output of the self-hosted compiler.
+
+### Fixed
+- **`env.args` parity:** removed the duplicate stdlib `args` function export; `env.args` is the List of CLI arguments on every path and engine.
+- **Direct map iteration:** `for key in map` now iterates keys in insertion order in both engines (interpreter previously raised E1011; the VM yielded Null per entry).
+
+### Changed
+- **Self-hosting verification:** `verify_selfhost.py` Stage 2 is a true fixed point: the Stage 1 compiled artifact runs as the compiler and reproduces itself byte for byte. The previous script is kept as `verify_selfhost_legacy.py`.
+- **`--debug` semantics:** on `tsc run` it now activates the interpreter debugger and selects the interpreter backend.
+
+### Performance
+- Native vs VM (median of 5, startup and JIT compile included): loop_1m 22.1x faster, fib 26.4x faster; native beats CPython 3.12 on all 9 benchmark workloads.
+
+---
+
 ## [2.5.1] — 2026-12-06 — **TechScript v2.5.1 - Clean CI, Docs Gate & Release Build**
 
 > **Release Tag:** `v2.5.1`  

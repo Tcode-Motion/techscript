@@ -177,6 +177,9 @@ fn run_inner() {
             native,
             show_return,
             debug,
+            break_at,
+            trace,
+            trace_range,
             double_click,
             allow_read,
             allow_read_path,
@@ -208,6 +211,9 @@ fn run_inner() {
                 allow_all: *allow_all,
                 max_steps: *max_steps,
                 script_args,
+                breakpoints: break_at.clone(),
+                trace: *trace,
+                trace_range: trace_range.clone(),
             };
             crate::commands::run::execute_with_perms(
                 file,

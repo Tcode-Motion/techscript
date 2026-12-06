@@ -82,6 +82,19 @@ impl Environment {
         self.parent.clone()
     }
 
+    /// Returns this frame's own bindings (name, value, is_constant), sorted
+    /// by name for deterministic display. Used by the interpreter debugger
+    /// to list variables in scope; does not walk parent frames.
+    pub fn local_bindings(&self) -> Vec<(String, RuntimeValue, bool)> {
+        let mut out: Vec<(String, RuntimeValue, bool)> = self
+            .bindings
+            .iter()
+            .map(|(name, binding)| (name.clone(), binding.value.clone(), binding.is_constant))
+            .collect();
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        out
+    }
+
     /// Snapshots all sendable bindings across the scope chain (skipping non-sendable values like functions/modules).
     pub fn snapshot_sendable(&self) -> Vec<(String, crate::value::SharedValue, bool)> {
         let mut out = Vec::new();

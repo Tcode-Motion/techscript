@@ -129,6 +129,22 @@ RELEASES = {
         "performance": "Matches `v2.5.0` VM speed improvements (beats CPython 3.13 on 7 of 9 workloads in `docs/Performance.md`).",
         "upgrade": "Recommended clean release over `v2.5.0`.",
     },
+    "v2.6.0": {
+        "title": "TechScript v2.6.0 - Native Speed, Interpreter Debugger & Real Self-Hosting",
+        "summary": "The dual-engine release: a Cranelift JIT native backend makes compute-bound programs 20x+ faster than the VM, the interpreter gains a real debugger (trace, breakpoints, REPL inspection), the last two engine parity bugs are fixed, and self-hosting becomes a true fixed point whose compiled artifact executes.",
+        "highlights": [
+            "Cranelift native backend (`tsc run --backend native`): lowers the optimized IR to machine code; 50 of 66 examples run fully natively and the rest fall back to the VM with the reason printed; verifier passes 66/66 in native mode.",
+            "Interpreter debugger (`tsc run --debug`, `--break <line>`, `--trace`, `--trace-range`): statement trace with source lines, line breakpoints, and a stdin REPL (`print`, `locals`, `globals`, `step`, `continue`, `quit`).",
+            "Self-hosting fixed point: `selfhost/verify_selfhost.py` Stage 2 runs the Stage 1 compiled artifact itself as the compiler and reproduces it byte for byte; `tsc run file.tbc` executes compiled artifacts.",
+            "Parity completed: `env.args` is canonically the List of CLI arguments on every path, and direct map iteration (`for key in map`) works identically in both engines, in insertion order.",
+        ],
+        "fixes": [
+            "Removed the duplicate stdlib `args` function export that shadowed `env.args` (the `<function args>` bug).",
+            "Added the missing Map arm to interpreter `for` loops and routed VM/IR loop lowering through a keys snapshot for maps.",
+        ],
+        "performance": "Native backend, median of 5 including startup and JIT compile: loop_1m 22.1x and fib 26.4x faster than the VM; native beats CPython 3.12 on all 9 benchmark workloads (0.09x-0.88x of Python's time).",
+        "upgrade": "No language changes. `--debug` on `tsc run` now activates the interpreter debugger and runs on the interpreter backend; `--backend native` no longer requires the LLVM feature.",
+    },
 }
 
 

@@ -1,6 +1,6 @@
 [package]
 name = "techscript_optimizer"
-version = "2.5.1"
+version = "2.6.0"
 license = "Apache-2.0"
 edition = "2021"
 description = "Intermediate representation (IR) optimization pipeline for TechScript 2.0"

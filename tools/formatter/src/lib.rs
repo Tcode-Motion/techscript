@@ -79,7 +79,8 @@ impl DocumentFormatter {
             }
 
             let level = indent_stack.len() - 1;
-            let mut formatted_line = String::with_capacity(level * self.indent_size + content.len());
+            let mut formatted_line =
+                String::with_capacity(level * self.indent_size + content.len());
             for _ in 0..(level * self.indent_size) {
                 formatted_line.push(' ');
             }
@@ -93,7 +94,7 @@ impl DocumentFormatter {
             }
         }
 
-        while out_lines.last().map_or(false, |l| l.is_empty()) {
+        while out_lines.last().is_some_and(|l| l.is_empty()) {
             out_lines.pop();
         }
 

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [2.5.1] — 2026-12-06 — **TechScript v2.5.1 - Clean CI, Docs Gate & Release Build**
+
+> **Release Tag:** `v2.5.1`  
+> **Release Name:** `TechScript v2.5.1 - Clean CI, Docs Gate & Release Build`  
+> **License:** Apache License 2.0  
+
+### Fixed
+- **Workspace Tests & Lexer Disambiguation:** Updated `test_ir_empty` to match `__entry__` and refined inline `//` comment vs `DoubleSlash` disambiguation so both `test_lexer_comments` and `test_lexer_operators` pass alongside the 10,000-program differential fuzzer.
+- **CI Formatting & Clippy Cleanliness:** Formatted all workspace crates (`cargo fmt --all`) and resolved `clippy::unnecessary_map_or` and `clippy::never_loop` warnings (`cargo clippy --workspace --exclude techscript_android_runtime -- -D warnings`).
+- **Docs Gate & Cleanup:** Updated `README.md` standalone/VSIX/APK download links to valid HTTPS release URLs and removed leftover local scratch artifacts.
+
+---
+
 ## [2.5.0] — 2026-12-06 — **TechScript v2.5.0 - Dual-Engine Parity, Daily-Use Stdlib, Build Truth & Self-Hosting**
 
 > **Release Tag:** `v2.5.0`  

@@ -65,7 +65,7 @@ pub fn format_number(f: f64, decimals: usize, sep: &str) -> String {
     };
 
     let mut res = String::new();
-    if neg && (grouped != "0" || frac_part.map_or(false, |fr| fr.chars().any(|c| c != '0'))) {
+    if neg && (grouped != "0" || frac_part.is_some_and(|fr| fr.chars().any(|c| c != '0'))) {
         res.push('-');
     }
     res.push_str(&grouped);

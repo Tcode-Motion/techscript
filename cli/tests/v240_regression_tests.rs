@@ -38,7 +38,11 @@ fn run_txs(code: &str, backend: &str, extra_args: &[&str]) -> (bool, String, Str
 
 fn assert_diff_ok(code: &str, extra_args: &[&str], expected_stdout: &str) {
     let (vm_ok, vm_out, vm_err) = run_txs(code, "vm", extra_args);
-    assert!(vm_ok, "VM failed:\nstdout:\n{}\nstderr:\n{}", vm_out, vm_err);
+    assert!(
+        vm_ok,
+        "VM failed:\nstdout:\n{}\nstderr:\n{}",
+        vm_out, vm_err
+    );
     let (int_ok, int_out, int_err) = run_txs(code, "interpreter", extra_args);
     assert!(
         int_ok,
@@ -107,11 +111,7 @@ fn assert_diff_err(code: &str, extra_args: &[&str]) {
         "Expected VM to fail, but it succeeded:\nstdout:\n{}",
         vm_out
     );
-    assert!(
-        !vm_err.contains("panicked at"),
-        "VM panicked:\n{}",
-        vm_err
-    );
+    assert!(!vm_err.contains("panicked at"), "VM panicked:\n{}", vm_err);
 
     let (int_ok, int_out, int_err) = run_txs(code, "interpreter", extra_args);
     assert!(

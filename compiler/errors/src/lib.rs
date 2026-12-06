@@ -184,10 +184,7 @@ impl DiagnosticReporter {
             let offset = diag.span.start.min(source.len());
             let prefix = &source[..offset];
             let line = prefix.bytes().filter(|&b| b == b'\n').count() + 1;
-            let col = prefix
-                .rfind('\n')
-                .map(|p| offset - p)
-                .unwrap_or(offset + 1);
+            let col = prefix.rfind('\n').map(|p| offset - p).unwrap_or(offset + 1);
             eprintln!(
                 "{}:{}:{}: {:?}[{:?}]: {}",
                 file_name, line, col, diag.level, diag.code, diag.message

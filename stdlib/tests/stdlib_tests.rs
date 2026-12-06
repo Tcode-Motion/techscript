@@ -170,7 +170,7 @@ fn test_json_module() {
     let original = RuntimeValue::Map {
         entries: Rc::new(RefCell::new(map)),
         is_const: false,
-                module_name: None,
+        module_name: None,
     };
 
     let serialized = stringify.call(&mut ctx, vec![original]).unwrap();
@@ -267,7 +267,7 @@ fn test_sys_module_granted() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -433,7 +433,7 @@ fn test_web_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -545,7 +545,7 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: HashSet::new(),
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -589,7 +589,7 @@ fn test_http_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -659,7 +659,7 @@ fn test_system_diagnostics_and_process_execution() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -789,7 +789,7 @@ fn test_xml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
-                module_name: None,
+                    module_name: None,
                 }],
             )
             .unwrap();
@@ -826,7 +826,7 @@ fn test_yaml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
-                module_name: None,
+                    module_name: None,
                 }],
             )
             .unwrap();
@@ -863,7 +863,7 @@ fn test_toml_module() {
                 vec![RuntimeValue::Map {
                     entries: entries.clone(),
                     is_const: false,
-                module_name: None,
+                    module_name: None,
                 }],
             )
             .unwrap();
@@ -889,7 +889,7 @@ fn test_database_module() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,
@@ -1383,7 +1383,7 @@ fn test_sys_read_file_benchmark() {
         max_recursion_depth: 1000,
         enable_assertions: true,
         capabilities: caps,
-    policy: None,
+        policy: None,
         script_args: None,
         max_steps: None,
         output_buffer: None,

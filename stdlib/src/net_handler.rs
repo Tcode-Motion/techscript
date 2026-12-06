@@ -27,7 +27,7 @@ pub fn tcp_listen_fn(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(listener_map)),
         is_const: false,
-                module_name: None,
+        module_name: None,
     })
 }
 
@@ -57,7 +57,7 @@ pub fn tcp_connect_fn(
     Ok(RuntimeValue::Map {
         entries: Rc::new(RefCell::new(stream_map)),
         is_const: false,
-                module_name: None,
+        module_name: None,
     })
 }
 

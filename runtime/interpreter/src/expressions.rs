@@ -125,7 +125,7 @@ impl Interpreter {
         Ok(RuntimeValue::Map {
             entries: Rc::new(RefCell::new(entries)),
             is_const: false,
-                module_name: None,
+            module_name: None,
         })
     }
 

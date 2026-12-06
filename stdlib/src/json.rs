@@ -231,7 +231,7 @@ mod tests {
         let map_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(map_entries)),
             is_const: false,
-                module_name: None,
+            module_name: None,
         };
         assert_eq!(
             stringify_value(&map_val).unwrap(),
@@ -245,7 +245,7 @@ mod tests {
         let nested_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(nested_map_entries)),
             is_const: false,
-                module_name: None,
+            module_name: None,
         };
         assert_eq!(
             stringify_value(&nested_val).unwrap(),

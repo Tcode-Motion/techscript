@@ -6,7 +6,11 @@ struct Rng(u64);
 
 impl Rng {
     fn new(seed: u64) -> Self {
-        Self(if seed == 0 { 0x9E37_79B9_7F4A_7C15 } else { seed })
+        Self(if seed == 0 {
+            0x9E37_79B9_7F4A_7C15
+        } else {
+            seed
+        })
     }
     fn next_u64(&mut self) -> u64 {
         let mut x = self.0;
@@ -66,7 +70,11 @@ fn gen_expr(rng: &mut Rng, vars: &[&str], depth: usize) -> String {
             format!("[{}, {}]", a, b)
         }
         _ => {
-            let v = if vars.is_empty() { "a" } else { *rng.pick(vars) };
+            let v = if vars.is_empty() {
+                "a"
+            } else {
+                *rng.pick(vars)
+            };
             format!("\"val={{{}}}\"", v)
         }
     }
@@ -79,7 +87,11 @@ fn gen_block(rng: &mut Rng, vars: &mut Vec<&'static str>, indent: usize, depth: 
     let pool = ["a", "b", "c", "d", "n", "s", "xs"];
 
     for _ in 0..count {
-        let choice = if depth >= 2 { rng.range(4) } else { rng.range(8) };
+        let choice = if depth >= 2 {
+            rng.range(4)
+        } else {
+            rng.range(8)
+        };
         match choice {
             0 => {
                 // Declare or reassign
@@ -148,7 +160,10 @@ fn generate_program(seed: u64) -> String {
     let mut src = String::new();
     let mut vars: Vec<&'static str> = vec!["a", "b", "m"];
     src.push_str(&format!("a is {}\n", *rng.pick(&[-3, 0, 1, 2, 5, 7])));
-    src.push_str(&format!("b is {}\n", *rng.pick(&["0", "1", "2", "1.5", "\"hi\""])));
+    src.push_str(&format!(
+        "b is {}\n",
+        *rng.pick(&["0", "1", "2", "1.5", "\"hi\""])
+    ));
     src.push_str("m is {\"k1\": 10, \"k2\": \"v2\"}\n");
 
     if rng.range(3) == 0 {
@@ -159,7 +174,10 @@ fn generate_program(seed: u64) -> String {
     if rng.range(3) == 0 {
         src.push_str("to helper(x, y):\n");
         src.push_str("    try:\n");
-        src.push_str(&format!("        return {}\n", gen_expr(&mut rng, &["x", "y"], 1)));
+        src.push_str(&format!(
+            "        return {}\n",
+            gen_expr(&mut rng, &["x", "y"], 1)
+        ));
         src.push_str("    catch e:\n");
         src.push_str("        return e.kind\n");
         src.push_str("say helper(a, b)\n");
@@ -180,11 +198,21 @@ fn generate_program(seed: u64) -> String {
 
 fn classify_err(msg: &str) -> &'static str {
     let lower = msg.to_lowercase();
-    if lower.contains("division by zero") || lower.contains("divide by zero") || lower.contains("modulo by zero") {
+    if lower.contains("division by zero")
+        || lower.contains("divide by zero")
+        || lower.contains("modulo by zero")
+    {
         "DivZero"
-    } else if lower.contains("step limit") || lower.contains("max steps") || lower.contains("execution limit") {
+    } else if lower.contains("step limit")
+        || lower.contains("max steps")
+        || lower.contains("execution limit")
+    {
         "StepLimit"
-    } else if lower.contains("type") || lower.contains("cannot") || lower.contains("expected") || lower.contains("invalid operand") {
+    } else if lower.contains("type")
+        || lower.contains("cannot")
+        || lower.contains("expected")
+        || lower.contains("invalid operand")
+    {
         "TypeError"
     } else if lower.contains("index") || lower.contains("out of bounds") {
         "IndexError"
@@ -197,8 +225,8 @@ fn classify_err(msg: &str) -> &'static str {
 
 fn run_both_in_process(src: &str) -> Result<(bool, String, String, bool, String, String), String> {
     let mut reporter = DiagnosticReporter::new();
-    let tokens = techscript_lexer::lex(src, &mut reporter)
-        .map_err(|d| format!("lex error: {:?}", d))?;
+    let tokens =
+        techscript_lexer::lex(src, &mut reporter).map_err(|d| format!("lex error: {:?}", d))?;
     let program = techscript_parser::parse(&tokens, &mut reporter)
         .map_err(|d| format!("parse error: {:?}", d))?;
     let checked = techscript_semantic::analyze(program, &mut reporter)
@@ -241,7 +269,7 @@ fn test_b1_differential_fuzz_10000_programs() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(10_000);
     let mut executed = 0u64;
-    let mut shown_errs = 0u64;
+    let _shown_errs = 0u64;
     let mut divergences = Vec::new();
 
     for i in 0..total {

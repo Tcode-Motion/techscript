@@ -303,7 +303,10 @@ fn file_stat(
         .unwrap_or(0);
     let mut map = indexmap::IndexMap::with_capacity(4);
     map.insert("size".to_string(), RuntimeValue::Int(meta.len() as i64));
-    map.insert("is_directory".to_string(), RuntimeValue::Bool(meta.is_dir()));
+    map.insert(
+        "is_directory".to_string(),
+        RuntimeValue::Bool(meta.is_dir()),
+    );
     map.insert("is_file".to_string(), RuntimeValue::Bool(meta.is_file()));
     map.insert("modified".to_string(), RuntimeValue::Int(modified));
     Ok(RuntimeValue::Map {

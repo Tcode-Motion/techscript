@@ -157,7 +157,11 @@ build main() {
     )
     .unwrap_err();
     let msg = err.to_string();
-    assert!(msg.contains("cannot add list and int with '+'"), "got: {}", msg);
+    assert!(
+        msg.contains("cannot add list and int with '+'"),
+        "got: {}",
+        msg
+    );
     assert!(!msg.contains("mismatched"), "got: {}", msg);
 }
 

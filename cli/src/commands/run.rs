@@ -304,7 +304,11 @@ fn run_once(
         }
     }
     let mut rt_caps = std::collections::HashSet::new();
-    if policy.allow_all_read || policy.allow_all_write || !policy.read_roots.is_empty() || !policy.write_roots.is_empty() {
+    if policy.allow_all_read
+        || policy.allow_all_write
+        || !policy.read_roots.is_empty()
+        || !policy.write_roots.is_empty()
+    {
         rt_caps.insert(techscript_runtime::context::Capability::FileSystem);
     }
     if policy.allow_net {

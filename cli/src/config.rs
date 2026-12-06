@@ -127,7 +127,12 @@ impl ConfigManager {
 }
 
 fn load_manifest_into(dir: &Path, base: &mut EffectiveConfig) {
-    for name in ["techscript.toml", "tech.toml", "webforge.toml", "appforge.toml"] {
+    for name in [
+        "techscript.toml",
+        "tech.toml",
+        "webforge.toml",
+        "appforge.toml",
+    ] {
         let manifest_path = dir.join(name);
         if let Ok(content) = std::fs::read_to_string(&manifest_path) {
             // Fail-closed: a project manifest starts with empty capabilities unless declared.

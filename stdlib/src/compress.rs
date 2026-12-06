@@ -88,7 +88,8 @@ fn compress_zip(
     let src_dir = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
     ctx.config.check_read(std::path::Path::new(&src_dir))?;
-    ctx.config.check_write(std::path::Path::new(&archive_path))?;
+    ctx.config
+        .check_write(std::path::Path::new(&archive_path))?;
     zip_dir(&src_dir, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("ZIP error: {}", e)),
@@ -124,7 +125,8 @@ fn compress_tar(
     let src_dir = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
     ctx.config.check_read(std::path::Path::new(&src_dir))?;
-    ctx.config.check_write(std::path::Path::new(&archive_path))?;
+    ctx.config
+        .check_write(std::path::Path::new(&archive_path))?;
     tar_dir(&src_dir, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("TAR error: {}", e)),
@@ -160,7 +162,8 @@ fn compress_gzip(
     let src_file = args[0].try_into_string()?;
     let archive_path = args[1].try_into_string()?;
     ctx.config.check_read(std::path::Path::new(&src_file))?;
-    ctx.config.check_write(std::path::Path::new(&archive_path))?;
+    ctx.config
+        .check_write(std::path::Path::new(&archive_path))?;
     gzip_file(&src_file, &archive_path).map_err(|e| {
         RuntimeError::new(
             RuntimeErrorKind::InvalidOperation(format!("GZIP error: {}", e)),

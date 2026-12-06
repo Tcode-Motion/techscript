@@ -146,7 +146,10 @@ impl Interpreter {
                 child.ctx.resources = resources_clone;
                 child.install_thread_spawner(std::sync::Arc::clone(&prog));
                 for (name, sv, is_const) in env_snapshot {
-                    child.env.borrow_mut().define(name, sv.into_runtime(), is_const);
+                    child
+                        .env
+                        .borrow_mut()
+                        .define(name, sv.into_runtime(), is_const);
                 }
                 for stmt in &prog.statements {
                     if matches!(
@@ -160,7 +163,11 @@ impl Interpreter {
                         let _ = child.visit_statement(stmt);
                     }
                 }
-                let func_val = child.env.borrow().lookup(&func_name).map_err(|e| e.to_string())?;
+                let func_val = child
+                    .env
+                    .borrow()
+                    .lookup(&func_name)
+                    .map_err(|e| e.to_string())?;
                 if let RuntimeValue::Function(f) = func_val {
                     let args: Vec<RuntimeValue> =
                         shared_args.into_iter().map(|s| s.into_runtime()).collect();

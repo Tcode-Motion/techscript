@@ -140,15 +140,19 @@ fn register_list_functions(
                     let mut borrow = items.borrow_mut();
                     borrow.sort_by(|a, b| {
                         let va = match a {
-                            RuntimeValue::Map { entries, .. } => {
-                                entries.borrow().get(&key).cloned().unwrap_or(RuntimeValue::Null)
-                            }
+                            RuntimeValue::Map { entries, .. } => entries
+                                .borrow()
+                                .get(&key)
+                                .cloned()
+                                .unwrap_or(RuntimeValue::Null),
                             _ => RuntimeValue::Null,
                         };
                         let vb = match b {
-                            RuntimeValue::Map { entries, .. } => {
-                                entries.borrow().get(&key).cloned().unwrap_or(RuntimeValue::Null)
-                            }
+                            RuntimeValue::Map { entries, .. } => entries
+                                .borrow()
+                                .get(&key)
+                                .cloned()
+                                .unwrap_or(RuntimeValue::Null),
                             _ => RuntimeValue::Null,
                         };
                         match (&va, &vb) {
@@ -223,15 +227,13 @@ fn compare_sort_values(
 ) -> Result<std::cmp::Ordering, RuntimeError> {
     match (a, b) {
         (RuntimeValue::Int(x), RuntimeValue::Int(y)) => Ok(x.cmp(y)),
-        (RuntimeValue::Float(x), RuntimeValue::Float(y)) => {
-            x.partial_cmp(y).ok_or_else(|| {
-                RuntimeError::new(
-                    RuntimeErrorKind::InvalidOperation("Cannot sort NaN float values".to_string()),
-                    None,
-                    None,
-                )
-            })
-        }
+        (RuntimeValue::Float(x), RuntimeValue::Float(y)) => x.partial_cmp(y).ok_or_else(|| {
+            RuntimeError::new(
+                RuntimeErrorKind::InvalidOperation("Cannot sort NaN float values".to_string()),
+                None,
+                None,
+            )
+        }),
         (RuntimeValue::Int(x), RuntimeValue::Float(y)) => {
             techscript_runtime::value::cmp_int_float(*x, *y).ok_or_else(|| {
                 RuntimeError::new(
@@ -373,7 +375,9 @@ fn register_common_functions(
         Rc::new(StdFunction {
             name: "length".to_string(),
             arity: 1,
-            callback: |_ctx, args| techscript_runtime::native_function::runtime_value_length(&args[0]),
+            callback: |_ctx, args| {
+                techscript_runtime::native_function::runtime_value_length(&args[0])
+            },
         }),
     );
 

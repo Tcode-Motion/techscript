@@ -49,7 +49,11 @@ fn run_txs(code: &str, backend: &str, extra_args: &[&str]) -> (bool, String, Str
 
 fn assert_diff_ok(code: &str, extra_args: &[&str], expected_stdout: &str) {
     let (vm_ok, vm_out, vm_err) = run_txs(code, "vm", extra_args);
-    assert!(vm_ok, "VM failed:\nstdout:\n{}\nstderr:\n{}", vm_out, vm_err);
+    assert!(
+        vm_ok,
+        "VM failed:\nstdout:\n{}\nstderr:\n{}",
+        vm_out, vm_err
+    );
     let (int_ok, int_out, int_err) = run_txs(code, "interpreter", extra_args);
     assert!(
         int_ok,
@@ -98,18 +102,10 @@ say 1 < 1.5
 say 9007199254740993 == 9007199254740992.0
 say "1" == 1
 "#;
-    assert_diff_ok(
-        src,
-        &[],
-        "3.5\n3\ntrue\n9\ntrue\nfalse\nfalse\n",
-    );
+    assert_diff_ok(src, &[], "3.5\n3\ntrue\n9\ntrue\nfalse\nfalse\n");
     assert_diff_err("say 0.0 / 0.0\n", &[], "ivision by zero");
 
-    assert_diff_err(
-        "items is [10, 20, 30]\nsay items[1.5]\n",
-        &[],
-        "E1011",
-    );
+    assert_diff_err("items is [10, 20, 30]\nsay items[1.5]\n", &[], "E1011");
     assert_diff_err(
         "items is [10, 20, 30]\nitems[1.5] becomes 99\n",
         &[],
@@ -151,11 +147,7 @@ fn test_1d_sqlite_capability_and_memory() {
         &[],
         "true\n",
     );
-    assert_diff_err(
-        "db is sqlite.open(\"evil.db\")\n",
-        &[],
-        "Permission denied",
-    );
+    assert_diff_err("db is sqlite.open(\"evil.db\")\n", &[], "Permission denied");
 }
 
 #[test]

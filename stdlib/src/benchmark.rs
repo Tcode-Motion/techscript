@@ -36,9 +36,15 @@ impl StdlibRegistry {
                     if let Some(name) = bench_name {
                         res.insert("name".to_string(), RuntimeValue::Str(name));
                     }
-                    res.insert("iterations".to_string(), RuntimeValue::Int(iterations as i64));
+                    res.insert(
+                        "iterations".to_string(),
+                        RuntimeValue::Int(iterations as i64),
+                    );
                     res.insert("elapsed_s".to_string(), RuntimeValue::Float(elapsed));
-                    res.insert("elapsed_ms".to_string(), RuntimeValue::Float(elapsed * 1000.0));
+                    res.insert(
+                        "elapsed_ms".to_string(),
+                        RuntimeValue::Float(elapsed * 1000.0),
+                    );
                     let ops = if elapsed > 0.0 {
                         (iterations as f64) / elapsed
                     } else {
@@ -48,7 +54,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(std::cell::RefCell::new(res)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),

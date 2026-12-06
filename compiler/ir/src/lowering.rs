@@ -278,9 +278,9 @@ impl LoweringContext {
                     );
                     entries.push((key_val, Value::Temp(enum_temp)));
                 }
-                let map_temp = self
-                    .builder
-                    .emit_instruction(Op::MakeMap(entries), IRType::Map, decl.span);
+                let map_temp =
+                    self.builder
+                        .emit_instruction(Op::MakeMap(entries), IRType::Map, decl.span);
                 self.builder.emit_effect(
                     Op::Store {
                         target: Value::Global(global_id),
@@ -310,10 +310,7 @@ impl LoweringContext {
         self.builder.declare_import(path_str);
 
         if let Some(symbols) = &import_stmt.symbols {
-            if symbols.len() == 1
-                && !symbols[0].name.contains(':')
-                && symbols[0].name != "*"
-            {
+            if symbols.len() == 1 && !symbols[0].name.contains(':') && symbols[0].name != "*" {
                 let alias_name = symbols[0].name.clone();
                 // For namespace alias (`use mod as alias`), bind alias to the module's root namespace
                 let root_name = import_stmt.path[0].name.clone();
@@ -520,8 +517,7 @@ impl LoweringContext {
         body: &Block,
         span: Span,
     ) -> Value {
-        let mut free_vars: Vec<String> =
-            collect_free_vars_func(params, body).into_iter().collect();
+        let mut free_vars: Vec<String> = collect_free_vars_func(params, body).into_iter().collect();
         free_vars.sort();
 
         let mut captures = Vec::new();
@@ -570,7 +566,8 @@ impl LoweringContext {
 
         // Bind captured upvalues first
         for (name, idx, ty) in upvalue_bindings {
-            self.symbol_map.insert(name, SymbolBinding::Upvalue(idx, ty));
+            self.symbol_map
+                .insert(name, SymbolBinding::Upvalue(idx, ty));
         }
 
         // Bind parameters (before entry block? add_parameter pushes to func.params; cell wrapping goes in entry block)
@@ -623,12 +620,7 @@ impl LoweringContext {
             let ret_ty = self.map_type_spec(&decl.return_type);
             let closure_val =
                 self.lower_closure_body(func_name, &decl.params, ret_ty, &decl.body, decl.span);
-            self.bind_local_or_cell(
-                decl.name.name.clone(),
-                closure_val,
-                IRType::Any,
-                decl.span,
-            );
+            self.bind_local_or_cell(decl.name.name.clone(), closure_val, IRType::Any, decl.span);
             return;
         }
 
@@ -642,11 +634,7 @@ impl LoweringContext {
 
         let ret_ty = self.map_type_spec(&decl.return_type);
         self.builder.start_function(decl.name.name.clone(), ret_ty);
-        let min_arity = decl
-            .params
-            .iter()
-            .filter(|p| p.default.is_none())
-            .count() as u32;
+        let min_arity = decl.params.iter().filter(|p| p.default.is_none()).count() as u32;
         self.builder.set_min_arity(min_arity);
 
         let mut param_cells = Vec::new();
@@ -717,9 +705,9 @@ impl LoweringContext {
         let entry_id = self.builder.new_block("entry".to_string());
         self.builder.enter_block(entry_id, "entry".to_string());
 
-        let inst_temp = self
-            .builder
-            .emit_instruction(Op::MakeMap(Vec::new()), IRType::Map, decl.span);
+        let inst_temp =
+            self.builder
+                .emit_instruction(Op::MakeMap(Vec::new()), IRType::Map, decl.span);
 
         for field in &decl.fields {
             if let Pattern::Single(ident) = &field.pattern {
@@ -1615,7 +1603,9 @@ impl LoweringContext {
             IRType::Any,
             for_stmt.span,
         );
-        let len_global = self.builder.declare_global("length".to_string(), IRType::Any);
+        let len_global = self
+            .builder
+            .declare_global("length".to_string(), IRType::Any);
         let len_call = self.builder.emit_instruction(
             Op::Call {
                 callee: Value::Global(len_global),
@@ -2163,7 +2153,11 @@ fn collect_free_in_stmt(stmt: &Statement, bound: &mut HashSet<String>, free: &mu
     }
 }
 
-fn collect_free_in_expr(expr: &Expression, bound: &mut HashSet<String>, free: &mut HashSet<String>) {
+fn collect_free_in_expr(
+    expr: &Expression,
+    bound: &mut HashSet<String>,
+    free: &mut HashSet<String>,
+) {
     match expr {
         Expression::Identifier(id) => {
             if !bound.contains(&id.name) {

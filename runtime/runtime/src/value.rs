@@ -118,8 +118,9 @@ impl SharedValue {
             RuntimeValue::Upvalue(cell) => Self::from_runtime_inner(&cell.borrow(), visited),
             other => Err(RuntimeError::new(
                 RuntimeErrorKind::TypeMismatch {
-                    expected: "sendable value (null, bool, int, float, string, list, map, or shared)"
-                        .to_string(),
+                    expected:
+                        "sendable value (null, bool, int, float, string, list, map, or shared)"
+                            .to_string(),
                     found: other.runtime_type().to_string(),
                 },
                 None,
@@ -136,9 +137,7 @@ impl SharedValue {
             Self::Float(f) => RuntimeValue::Float(*f),
             Self::Str(s) => RuntimeValue::Str(s.clone()),
             Self::List(items) => RuntimeValue::List {
-                items: Rc::new(RefCell::new(
-                    items.iter().map(Self::into_runtime).collect(),
-                )),
+                items: Rc::new(RefCell::new(items.iter().map(Self::into_runtime).collect())),
                 is_const: false,
             },
             Self::Map(entries) => {
@@ -446,7 +445,11 @@ pub fn eq_int_float(i: i64, f: f64) -> bool {
 }
 
 impl RuntimeValue {
-    fn eq_with_visited(&self, other: &Self, visited: &mut std::collections::HashSet<(usize, usize)>) -> bool {
+    fn eq_with_visited(
+        &self,
+        other: &Self,
+        visited: &mut std::collections::HashSet<(usize, usize)>,
+    ) -> bool {
         match (self, other) {
             (Self::Null, Self::Null) => true,
             (Self::Bool(b1), Self::Bool(b2)) => b1 == b2,
@@ -477,7 +480,9 @@ impl RuntimeValue {
                         (None, None) => true,
                         (Some(a), Some(b)) => {
                             a.len() == b.len()
-                                && a.iter().zip(b.iter()).all(|(x, y)| x.eq_with_visited(y, visited))
+                                && a.iter()
+                                    .zip(b.iter())
+                                    .all(|(x, y)| x.eq_with_visited(y, visited))
                         }
                         _ => false,
                     }
@@ -511,10 +516,9 @@ impl RuntimeValue {
                 let b1 = e1.borrow();
                 let b2 = e2.borrow();
                 let res = b1.len() == b2.len()
-                    && b1.iter().all(|(k, v1)| {
-                        b2.get(k)
-                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
-                    });
+                    && b1
+                        .iter()
+                        .all(|(k, v1)| b2.get(k).is_some_and(|v2| v1.eq_with_visited(v2, visited)));
                 visited.remove(&pair);
                 res
             }
@@ -529,7 +533,7 @@ impl RuntimeValue {
                     && b1.fields.iter().all(|(k, v1)| {
                         b2.fields
                             .get(k)
-                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
+                            .is_some_and(|v2| v1.eq_with_visited(v2, visited))
                     })
             }
             (Self::ModelInstance(m1), Self::ModelInstance(m2)) => {
@@ -543,7 +547,7 @@ impl RuntimeValue {
                     && b1.fields.iter().all(|(k, v1)| {
                         b2.fields
                             .get(k)
-                            .map_or(false, |v2| v1.eq_with_visited(v2, visited))
+                            .is_some_and(|v2| v1.eq_with_visited(v2, visited))
                     })
             }
             (Self::Function(f1), Self::Function(f2)) => Rc::ptr_eq(f1, f2),
@@ -556,7 +560,11 @@ impl RuntimeValue {
                     func_name: fn2,
                     upvalues: u2,
                 },
-            ) => fn1 == fn2 && u1.len() == u2.len() && u1.iter().zip(u2.iter()).all(|(a, b)| Rc::ptr_eq(a, b)),
+            ) => {
+                fn1 == fn2
+                    && u1.len() == u2.len()
+                    && u1.iter().zip(u2.iter()).all(|(a, b)| Rc::ptr_eq(a, b))
+            }
             (Self::Upvalue(a), Self::Upvalue(b)) => Rc::ptr_eq(a, b),
             (Self::DslBlock(d1), Self::DslBlock(d2)) => Rc::ptr_eq(d1, d2),
             (Self::Shared(s1), Self::Shared(s2)) => Arc::ptr_eq(s1, s2),
@@ -584,9 +592,7 @@ impl fmt::Debug for RuntimeValue {
                 write!(f, "List(const={}, {:?})", is_const, items.borrow())
             }
             Self::Map {
-                entries,
-                is_const,
-                ..
+                entries, is_const, ..
             } => {
                 write!(f, "Map(const={}, {:?})", is_const, entries.borrow())
             }
@@ -607,7 +613,10 @@ impl fmt::Debug for RuntimeValue {
                 m.borrow().fields
             ),
             Self::Function(func) => write!(f, "Function({})", func.name()),
-            Self::Closure { func_name, upvalues } => {
+            Self::Closure {
+                func_name,
+                upvalues,
+            } => {
                 write!(f, "Closure({}, {} upvalues)", func_name, upvalues.len())
             }
             Self::Upvalue(cell) => write!(f, "Upvalue({:?})", cell.borrow()),
@@ -628,7 +637,11 @@ impl fmt::Debug for RuntimeValue {
 }
 
 impl RuntimeValue {
-    fn fmt_with_visited(&self, f: &mut fmt::Formatter<'_>, visited: &mut std::collections::HashSet<usize>) -> fmt::Result {
+    fn fmt_with_visited(
+        &self,
+        f: &mut fmt::Formatter<'_>,
+        visited: &mut std::collections::HashSet<usize>,
+    ) -> fmt::Result {
         match self {
             Self::Null => write!(f, "none"),
             Self::Bool(b) => write!(f, "{}", b),

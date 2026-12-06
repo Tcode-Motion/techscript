@@ -33,7 +33,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),

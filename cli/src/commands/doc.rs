@@ -198,11 +198,8 @@ fn generate_stdlib_reference(current_dir: &Path, out_override: Option<&str>) -> 
             md.push_str("\n\n");
         }
         if !module.exports.is_empty() {
-            let mut funcs: Vec<(&String, usize)> = module
-                .exports
-                .iter()
-                .map(|(k, v)| (k, v.arity()))
-                .collect();
+            let mut funcs: Vec<(&String, usize)> =
+                module.exports.iter().map(|(k, v)| (k, v.arity())).collect();
             funcs.sort_by(|a, b| a.0.cmp(b.0));
             md.push_str("**Exports:** ");
             let list: Vec<String> = funcs

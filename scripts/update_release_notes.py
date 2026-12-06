@@ -114,6 +114,21 @@ RELEASES = {
         "performance": "Added `docs/Speed.md`, VM direct-heap fast paths for `Str` concatenation and `List` indexing, and 9-workload benchmarks (`word_freq_36k`, `log_parse_12k`) in `docs/Performance.md`.",
         "upgrade": "String literals now interpret `\\n`, `\\t`, `\\\\`, `\\\"`; escape literal braces as `\\{` when needed, and quote keys inside interpolation with `'...'` (e.g. `{m['a']}`).",
     },
+    "v2.5.1": {
+        "title": "TechScript v2.5.1 - Clean CI, Docs Gate & Release Build",
+        "summary": "Patch release on `main` fixing the `v2.5.0` CI, clippy, formatting, lexer/IR unit tests, and Docs Gate checks so all multi-platform release builds and checks pass cleanly.",
+        "highlights": [
+            "Full `v2.5.0` feature set: 66/66 dual-engine parity, 10,000+ fuzzer, daily-driver stdlib, RFC 4180 CSV, WebForge/AppForge build truth, VM fast paths, and self-hosting compiler.",
+            "Clean `cargo fmt --all -- --check`, `cargo clippy --workspace --exclude techscript_android_runtime -- -D warnings`, and Docs Gate markdown link verification.",
+        ],
+        "fixes": [
+            "Updated `test_ir_empty` to expect `__entry__` and refined inline `//` comment vs `DoubleSlash` disambiguation in `techscript_lexer`.",
+            "Fixed `clippy::unnecessary_map_or` and `clippy::never_loop` across `techscript_runtime`, `techscript_lexer`, `techscript_formatter`, and `techscript_vm`.",
+            "Updated `README.md` standalone/VSIX/APK links to valid HTTPS release URLs.",
+        ],
+        "performance": "Matches `v2.5.0` VM speed improvements (beats CPython 3.13 on 7 of 9 workloads in `docs/Performance.md`).",
+        "upgrade": "Recommended clean release over `v2.5.0`.",
+    },
 }
 
 

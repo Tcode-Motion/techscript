@@ -83,7 +83,10 @@ impl StdlibRegistry {
                         });
                     }
                     let next = SEED.with(|c| {
-                        let s = c.get().wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                        let s = c
+                            .get()
+                            .wrapping_mul(6364136223846793005)
+                            .wrapping_add(1442695040888963407);
                         c.set(s);
                         s
                     });

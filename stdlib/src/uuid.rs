@@ -11,9 +11,7 @@ impl StdlibRegistry {
         let uuid_v4: Rc<dyn techscript_runtime::function::Callable> = Rc::new(StdFunction {
             name: "uuid_v4".to_string(),
             arity: 0,
-            callback: |_ctx, _args| {
-                Ok(RuntimeValue::Str(uuid::Uuid::new_v4().to_string()))
-            },
+            callback: |_ctx, _args| Ok(RuntimeValue::Str(uuid::Uuid::new_v4().to_string())),
         });
         exports.insert("uuid_v4".to_string(), Rc::clone(&uuid_v4));
         exports.insert("v4".to_string(), uuid_v4);

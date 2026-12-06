@@ -118,8 +118,12 @@ pub fn eval_binary(
                 Ok(RuntimeValue::Int(sum))
             }
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Float(f1 + f2)),
-            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => Ok(RuntimeValue::Float(*i as f64 + f)),
-            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => Ok(RuntimeValue::Float(f + *i as f64)),
+            (RuntimeValue::Int(i), RuntimeValue::Float(f)) => {
+                Ok(RuntimeValue::Float(*i as f64 + f))
+            }
+            (RuntimeValue::Float(f), RuntimeValue::Int(i)) => {
+                Ok(RuntimeValue::Float(f + *i as f64))
+            }
             (RuntimeValue::Str(s1), RuntimeValue::Str(s2)) => {
                 Ok(RuntimeValue::Str(format!("{}{}", s1, s2)))
             }
@@ -264,40 +268,44 @@ pub fn eval_binary(
             };
             Ok(RuntimeValue::Float(f1.powf(f2)))
         }
-        "%" => match (&left, &right) {
-            (RuntimeValue::Int(_), RuntimeValue::Int(0)) => Err(RuntimeError::new(
-                RuntimeErrorKind::DivisionByZero,
-                None,
-                None,
-            )),
-            (RuntimeValue::Float(_), RuntimeValue::Float(f)) if *f == 0.0 => Err(RuntimeError::new(
-                RuntimeErrorKind::DivisionByZero,
-                None,
-                None,
-            )),
-            (RuntimeValue::Int(_), RuntimeValue::Float(f)) if *f == 0.0 => Err(RuntimeError::new(
-                RuntimeErrorKind::DivisionByZero,
-                None,
-                None,
-            )),
-            (RuntimeValue::Float(_), RuntimeValue::Int(0)) => Err(RuntimeError::new(
-                RuntimeErrorKind::DivisionByZero,
-                None,
-                None,
-            )),
-            (RuntimeValue::Int(a), RuntimeValue::Int(b)) => Ok(RuntimeValue::Int(a.wrapping_rem(*b))),
-            (RuntimeValue::Float(a), RuntimeValue::Float(b)) => Ok(RuntimeValue::Float(a % b)),
-            (RuntimeValue::Int(a), RuntimeValue::Float(b)) => Ok(RuntimeValue::Float((*a as f64) % b)),
-            (RuntimeValue::Float(a), RuntimeValue::Int(b)) => Ok(RuntimeValue::Float(a % (*b as f64))),
-            _ => Err(RuntimeError::new(
-                RuntimeErrorKind::TypeMismatch {
-                    expected: "numbers for '%'".to_string(),
-                    found: format!("{} and {}", left.runtime_type(), right.runtime_type()),
-                },
-                None,
-                None,
-            )),
-        },
+        "%" => {
+            match (&left, &right) {
+                (RuntimeValue::Int(_), RuntimeValue::Int(0)) => Err(RuntimeError::new(
+                    RuntimeErrorKind::DivisionByZero,
+                    None,
+                    None,
+                )),
+                (RuntimeValue::Float(_), RuntimeValue::Float(f)) if *f == 0.0 => Err(
+                    RuntimeError::new(RuntimeErrorKind::DivisionByZero, None, None),
+                ),
+                (RuntimeValue::Int(_), RuntimeValue::Float(f)) if *f == 0.0 => Err(
+                    RuntimeError::new(RuntimeErrorKind::DivisionByZero, None, None),
+                ),
+                (RuntimeValue::Float(_), RuntimeValue::Int(0)) => Err(RuntimeError::new(
+                    RuntimeErrorKind::DivisionByZero,
+                    None,
+                    None,
+                )),
+                (RuntimeValue::Int(a), RuntimeValue::Int(b)) => {
+                    Ok(RuntimeValue::Int(a.wrapping_rem(*b)))
+                }
+                (RuntimeValue::Float(a), RuntimeValue::Float(b)) => Ok(RuntimeValue::Float(a % b)),
+                (RuntimeValue::Int(a), RuntimeValue::Float(b)) => {
+                    Ok(RuntimeValue::Float((*a as f64) % b))
+                }
+                (RuntimeValue::Float(a), RuntimeValue::Int(b)) => {
+                    Ok(RuntimeValue::Float(a % (*b as f64)))
+                }
+                _ => Err(RuntimeError::new(
+                    RuntimeErrorKind::TypeMismatch {
+                        expected: "numbers for '%'".to_string(),
+                        found: format!("{} and {}", left.runtime_type(), right.runtime_type()),
+                    },
+                    None,
+                    None,
+                )),
+            }
+        }
         "<" => match (left, right) {
             (RuntimeValue::Int(i1), RuntimeValue::Int(i2)) => Ok(RuntimeValue::Bool(i1 < i2)),
             (RuntimeValue::Float(f1), RuntimeValue::Float(f2)) => Ok(RuntimeValue::Bool(f1 < f2)),

@@ -107,7 +107,9 @@ fn csv_stringify_fn() -> Rc<dyn techscript_runtime::function::Callable> {
                 )
             })?;
             let out = String::from_utf8(bytes).unwrap_or_default();
-            Ok(RuntimeValue::Str(out.trim_end_matches(&['\r', '\n'][..]).to_string()))
+            Ok(RuntimeValue::Str(
+                out.trim_end_matches(&['\r', '\n'][..]).to_string(),
+            ))
         },
     })
 }

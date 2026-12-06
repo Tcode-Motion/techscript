@@ -232,14 +232,8 @@ impl StdlibRegistry {
         );
 
         let mut constants = HashMap::new();
-        constants.insert(
-            "pi".to_string(),
-            RuntimeValue::Float(std::f64::consts::PI),
-        );
-        constants.insert(
-            "e".to_string(),
-            RuntimeValue::Float(std::f64::consts::E),
-        );
+        constants.insert("pi".to_string(), RuntimeValue::Float(std::f64::consts::PI));
+        constants.insert("e".to_string(), RuntimeValue::Float(std::f64::consts::E));
 
         self.register_module(
             "std.math",

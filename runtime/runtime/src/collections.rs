@@ -27,9 +27,10 @@ pub fn list_get(list: &RuntimeValue, idx: i64) -> Result<RuntimeValue, RuntimeEr
                     None,
                 ));
             }
-            let ch = s.chars().nth(final_idx as usize).ok_or_else(|| {
-                RuntimeError::new(RuntimeErrorKind::IndexOutOfBounds, None, None)
-            })?;
+            let ch = s
+                .chars()
+                .nth(final_idx as usize)
+                .ok_or_else(|| RuntimeError::new(RuntimeErrorKind::IndexOutOfBounds, None, None))?;
             Ok(RuntimeValue::Str(ch.to_string()))
         }
         _ => Err(RuntimeError::new(
@@ -44,7 +45,10 @@ pub fn list_get(list: &RuntimeValue, idx: i64) -> Result<RuntimeValue, RuntimeEr
 }
 
 /// Slices a string or list using a list of integer indices (e.g. from a range `a..b`).
-pub fn slice_get(base: &RuntimeValue, indices: &[RuntimeValue]) -> Result<RuntimeValue, RuntimeError> {
+pub fn slice_get(
+    base: &RuntimeValue,
+    indices: &[RuntimeValue],
+) -> Result<RuntimeValue, RuntimeError> {
     match base {
         RuntimeValue::Str(s) => {
             let chars: Vec<char> = s.chars().collect();

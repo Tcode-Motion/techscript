@@ -38,7 +38,10 @@ pub fn run(
 pub fn run_with_span(
     module: techscript_bytecode::BytecodeModule,
 ) -> Result<techscript_runtime::RuntimeValue, (VMError, Option<techscript_common::Span>)> {
-    run_with_config_and_span(module, techscript_runtime::context::RuntimeConfig::default())
+    run_with_config_and_span(
+        module,
+        techscript_runtime::context::RuntimeConfig::default(),
+    )
 }
 
 /// Executes compiled bytecode module with explicit runtime config and returns any error paired with its source span.

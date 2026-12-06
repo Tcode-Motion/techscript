@@ -60,7 +60,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(std::cell::RefCell::new(mem_map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),
@@ -85,7 +85,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(std::cell::RefCell::new(disk_map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),

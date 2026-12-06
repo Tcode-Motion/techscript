@@ -81,7 +81,8 @@ cnt is make_counter()
 say cnt()
 say cnt()
 "#;
-    let expected = "1\n1\n1.5\n-1\n1\nx.json\n2\nHello, Tanmoy\nHi, Tanmoy\nfalse\ntrue\n15\n1\n2\n";
+    let expected =
+        "1\n1\n1.5\n-1\n1\nx.json\n2\nHello, Tanmoy\nHi, Tanmoy\nfalse\ntrue\n15\n1\n2\n";
     for backend in ["vm", "interpreter"] {
         let (ok, stdout, stderr) = run_txs(src, backend, &[]);
         assert!(ok, "backend {} failed: {}", backend, stderr);
@@ -94,7 +95,12 @@ fn test_v220_phase1_int_overflow_and_hybrid_syntax_rejected() {
     for backend in ["vm", "interpreter"] {
         let (ok, _, stderr) = run_txs("big is 99999999999999999999\nsay big\n", backend, &[]);
         assert!(!ok, "expected overflow error on {}", backend);
-        assert!(stderr.contains("E0013"), "expected E0013 on {}: {}", backend, stderr);
+        assert!(
+            stderr.contains("E0013"),
+            "expected E0013 on {}: {}",
+            backend,
+            stderr
+        );
 
         let (ok2, _, _) = run_txs("to foo(x) do:\n    send x + 1\n", backend, &[]);
         assert!(!ok2, "expected hybrid syntax rejection on {}", backend);
@@ -166,11 +172,7 @@ say n >= 1 and n <= 5
 fn test_v220_phase3_local_modules_and_alias() {
     let dir = std::env::temp_dir().join(format!("techscript_v220_mods_{}", std::process::id()));
     let _ = std::fs::create_dir_all(&dir);
-    std::fs::write(
-        dir.join("mymath.txs"),
-        "to add(a, b):\n    send a + b\n",
-    )
-    .unwrap();
+    std::fs::write(dir.join("mymath.txs"), "to add(a, b):\n    send a + b\n").unwrap();
     let main_file = dir.join("main.txs");
     std::fs::write(
         &main_file,
@@ -210,7 +212,10 @@ fn test_v220_phase4_capability_sandboxing_option_b() {
         &read_local,
         format!(
             "say file.read(\"{}\")\n",
-            dir.join("local.txt").display().to_string().replace('\\', "/")
+            dir.join("local.txt")
+                .display()
+                .to_string()
+                .replace('\\', "/")
         ),
     )
     .unwrap();

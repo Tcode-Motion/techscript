@@ -346,14 +346,11 @@ impl Interpreter {
             techscript_runtime::RuntimeErrorKind::UserError(_) => "UserError",
             _ => "RuntimeError",
         };
-        err_map.insert(
-            "kind".to_string(),
-            RuntimeValue::Str(kind_str.to_string()),
-        );
+        err_map.insert("kind".to_string(), RuntimeValue::Str(kind_str.to_string()));
         let err_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(err_map)),
             is_const: false,
-                module_name: None,
+            module_name: None,
         };
         catch_env
             .borrow_mut()
@@ -453,7 +450,7 @@ impl Interpreter {
         let enum_val = RuntimeValue::Map {
             entries: Rc::new(RefCell::new(entries)),
             is_const: true,
-                module_name: None,
+            module_name: None,
         };
         self.env.borrow_mut().define(enum_name, enum_val, true);
         Ok(FlowSignal::Normal)

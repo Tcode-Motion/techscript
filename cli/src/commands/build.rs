@@ -50,10 +50,12 @@ pub fn execute(
         || file_path
             .map(|f| {
                 let p = Path::new(f);
-                matches!(p.extension().and_then(|e| e.to_str()), Some("wtxs") | Some("tech"))
-                    || std::fs::read_to_string(p)
-                        .map(|s| s.contains("make a website") || s.contains("site \""))
-                        .unwrap_or(false)
+                matches!(
+                    p.extension().and_then(|e| e.to_str()),
+                    Some("wtxs") | Some("tech")
+                ) || std::fs::read_to_string(p)
+                    .map(|s| s.contains("make a website") || s.contains("site \""))
+                    .unwrap_or(false)
             })
             .unwrap_or(false);
 
@@ -443,7 +445,11 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
         .store(true, std::sync::atomic::Ordering::SeqCst);
     let mut interpreter = techscript_interpreter::Interpreter::new();
     if let Err(e) = interpreter.interpret(&program) {
-        anyhow::bail!("Runtime evaluation error in {}: {:?}", entry_path.display(), e);
+        anyhow::bail!(
+            "Runtime evaluation error in {}: {:?}",
+            entry_path.display(),
+            e
+        );
     }
 
     // 4b. Evaluate modular specialized files if present (pages/, server/, scenes/ across root or src/)
@@ -463,11 +469,19 @@ fn build_web(source_file: Option<&str>, is_release: bool) -> Result<(), anyhow::
                             let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
                             let sub_tokens = techscript_lexer::lex(&sub_content, &mut sub_reporter)
                                 .map_err(|e| {
-                                    anyhow::anyhow!("Lexer error in {}: {:?}", sub_path.display(), e)
+                                    anyhow::anyhow!(
+                                        "Lexer error in {}: {:?}",
+                                        sub_path.display(),
+                                        e
+                                    )
                                 })?;
                             let sub_prog = techscript_parser::parse(&sub_tokens, &mut sub_reporter)
                                 .map_err(|e| {
-                                    anyhow::anyhow!("Parse error in {}: {:?}", sub_path.display(), e)
+                                    anyhow::anyhow!(
+                                        "Parse error in {}: {:?}",
+                                        sub_path.display(),
+                                        e
+                                    )
                                 })?;
                             interpreter.interpret(&sub_prog).map_err(|e| {
                                 anyhow::anyhow!("Runtime error in {}: {:?}", sub_path.display(), e)

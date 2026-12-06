@@ -13,9 +13,7 @@ impl StdlibRegistry {
             Rc::new(StdFunction {
                 name: "now".to_string(),
                 arity: 0,
-                callback: |_ctx, _args| {
-                    Ok(RuntimeValue::Str(chrono::Utc::now().to_rfc3339()))
-                },
+                callback: |_ctx, _args| Ok(RuntimeValue::Str(chrono::Utc::now().to_rfc3339())),
             }),
         );
 

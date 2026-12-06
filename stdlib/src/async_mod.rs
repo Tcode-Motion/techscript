@@ -71,7 +71,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(fut_map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),
@@ -99,7 +99,8 @@ impl StdlibRegistry {
                 name: "make_channel".to_string(),
                 arity: 0,
                 callback: |ctx, _args| {
-                    let (tx, rx) = std::sync::mpsc::channel::<techscript_runtime::value::SharedValue>();
+                    let (tx, rx) =
+                        std::sync::mpsc::channel::<techscript_runtime::value::SharedValue>();
                     let rx_arc = std::sync::Arc::new(std::sync::Mutex::new(rx));
                     let mut resources = ctx.resources.lock().unwrap();
                     let tx_id = resources.insert(tx);
@@ -112,7 +113,7 @@ impl StdlibRegistry {
                     Ok(RuntimeValue::Map {
                         entries: Rc::new(RefCell::new(map)),
                         is_const: false,
-                module_name: None,
+                        module_name: None,
                     })
                 },
             }),

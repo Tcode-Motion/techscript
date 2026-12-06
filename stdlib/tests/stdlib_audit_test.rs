@@ -37,7 +37,14 @@ fn stdlib_all_exports_and_constants_are_non_null() {
         .modules
         .get("std.regex")
         .expect("std.regex must exist");
-    for key in ["matches", "full_match", "find", "find_all", "captures", "replace"] {
+    for key in [
+        "matches",
+        "full_match",
+        "find",
+        "find_all",
+        "captures",
+        "replace",
+    ] {
         assert!(
             regex.exports.contains_key(key),
             "std.regex missing export '{}'",

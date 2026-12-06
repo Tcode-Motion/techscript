@@ -128,7 +128,9 @@ impl StdlibRegistry {
                     let text = args[1].try_into_string()?;
                     let repl = args[2].try_into_string()?;
                     let re = compile_regex(&pat)?;
-                    Ok(RuntimeValue::Str(re.replace_all(&text, repl.as_str()).into_owned()))
+                    Ok(RuntimeValue::Str(
+                        re.replace_all(&text, repl.as_str()).into_owned(),
+                    ))
                 },
             }),
         );

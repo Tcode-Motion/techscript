@@ -845,10 +845,10 @@ pub fn lookup_keyword(lexeme: &str) -> Option<TokenKind> {
         "with" => Some(TokenKind::With),
 
         // ── Deprecated / Alias Keywords (TSW1xxx) ───────────────────────────────
-        "build" => Some(TokenKind::Build),       // TSW1002 → do
-        "make" => Some(TokenKind::Make),         // TSW1001 → plain assignment
-        "return" => Some(TokenKind::Return),     // TSW1003 → send
-        "model" => Some(TokenKind::Model),       // TSW1013 → class
+        "build" => Some(TokenKind::Build),   // TSW1002 → do
+        "make" => Some(TokenKind::Make),     // TSW1001 → plain assignment
+        "return" => Some(TokenKind::Return), // TSW1003 → send
+        "model" => Some(TokenKind::Model),   // TSW1013 → class
         "if" => Some(TokenKind::If),
         "elif" => Some(TokenKind::Elif),
         "while" => Some(TokenKind::While),

@@ -52,7 +52,10 @@ pub fn execute(command: &AppCommands, verbose: bool) -> ExitCode {
             if p == "android" {
                 android::debug_session()
             } else {
-                eprintln!("Error: AppForge debugger is only supported for 'android' (requested '{}').", p);
+                eprintln!(
+                    "Error: AppForge debugger is only supported for 'android' (requested '{}').",
+                    p
+                );
                 ExitCode::Failure
             }
         }

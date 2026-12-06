@@ -53,7 +53,7 @@ macro_rules! execute_request {
         Ok(RuntimeValue::Map {
             entries: Rc::new(RefCell::new(res_map)),
             is_const: false,
-                module_name: None,
+            module_name: None,
         })
     }};
 }
@@ -91,7 +91,7 @@ impl StdlibRegistry {
                                     return Ok(RuntimeValue::Map {
                                         entries: Rc::new(RefCell::new(res_map)),
                                         is_const: false,
-                module_name: None,
+                                        module_name: None,
                                     });
                                 }
                             }
@@ -105,7 +105,7 @@ impl StdlibRegistry {
                         return Ok(RuntimeValue::Map {
                             entries: Rc::new(RefCell::new(res_map)),
                             is_const: false,
-                module_name: None,
+                            module_name: None,
                         });
                     }
 

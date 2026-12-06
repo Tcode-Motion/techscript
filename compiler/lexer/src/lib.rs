@@ -185,6 +185,31 @@ fn is_comment_start(remaining: &str) -> bool {
     }
 }
 
+fn is_inline_slash_comment(source_before: &str, remaining: &str) -> bool {
+    if !is_comment_start(remaining) {
+        return false;
+    }
+    if remaining.starts_with("///") || remaining.starts_with("//!") {
+        return true;
+    }
+    if source_before
+        .rsplit('\n')
+        .next()
+        .is_none_or(|l| l.trim().is_empty())
+    {
+        return true;
+    }
+    if let Some(after_slash) = remaining.strip_prefix("//") {
+        let line_rest = after_slash.split('\n').next().unwrap_or("");
+        let mut words = line_rest.split_whitespace();
+        if let (Some(w1), Some(w2)) = (words.next(), words.next()) {
+            return w1.chars().next().is_some_and(|c| c.is_alphabetic())
+                && w2.chars().next().is_some_and(|c| c.is_alphabetic());
+        }
+    }
+    false
+}
+
 /// Lexical analyzer that parses source text into a token stream.
 pub struct Lexer<'a> {
     source: &'a str,
@@ -244,14 +269,8 @@ impl<'a> Lexer<'a> {
                 self.pos += len;
                 continue;
             }
-            if (remaining.starts_with("///")
-                || remaining.starts_with("//!")
-                || (remaining.starts_with("//")
-                    && self.source[..self.pos]
-                        .rsplit('\n')
-                        .next()
-                        .map_or(true, |l| l.trim().is_empty())))
-                && is_comment_start(remaining)
+            if remaining.starts_with("//")
+                && is_inline_slash_comment(&self.source[..self.pos], remaining)
             {
                 let len = remaining.find('\n').unwrap_or(remaining.len());
                 self.pos += len;
@@ -888,14 +907,8 @@ impl<'a> Lexer<'a> {
                 self.pos += len;
                 continue;
             }
-            if (remaining.starts_with("///")
-                || remaining.starts_with("//!")
-                || (remaining.starts_with("//")
-                    && self.source[..self.pos]
-                        .rsplit('\n')
-                        .next()
-                        .map_or(true, |l| l.trim().is_empty())))
-                && is_comment_start(remaining)
+            if remaining.starts_with("//")
+                && is_inline_slash_comment(&self.source[..self.pos], remaining)
             {
                 let len = remaining.find('\n').unwrap_or(remaining.len());
                 self.pos += len;

@@ -32,9 +32,10 @@ impl StdlibRegistry {
                     .decode(text.as_bytes())
                     .map_err(|e| {
                         techscript_runtime::error::RuntimeError::new(
-                            techscript_runtime::error::RuntimeErrorKind::InvalidOperation(
-                                format!("Invalid base64: {}", e),
-                            ),
+                            techscript_runtime::error::RuntimeErrorKind::InvalidOperation(format!(
+                                "Invalid base64: {}",
+                                e
+                            )),
                             None,
                             None,
                         )

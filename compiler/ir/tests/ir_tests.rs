@@ -21,7 +21,7 @@ fn test_ir_empty() {
     let module = lower_source("");
     assert_eq!(module.name, "test_module");
     assert_eq!(module.functions.len(), 1);
-    assert_eq!(module.functions[0].name, "main");
+    assert_eq!(module.functions[0].name, "__entry__");
     assert_eq!(module.functions[0].blocks.len(), 1);
 }
 

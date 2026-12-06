@@ -166,22 +166,36 @@ pub fn execute(file_opt: Option<&str>, port_opt: Option<u16>) -> ExitCode {
                                 }
                             };
                             let mut sub_reporter = techscript_errors::DiagnosticReporter::new();
-                            let sub_tokens = match techscript_lexer::lex(&sub_content, &mut sub_reporter) {
-                                Ok(t) => t,
-                                Err(e) => {
-                                    eprintln!("Lexer errors in {}: {:?}", sub_path.display(), e);
-                                    return ExitCode::CompilationError;
-                                }
-                            };
-                            let sub_prog = match techscript_parser::parse(&sub_tokens, &mut sub_reporter) {
-                                Ok(p) => p,
-                                Err(e) => {
-                                    eprintln!("Syntax parsing error in {}: {:?}", sub_path.display(), e);
-                                    return ExitCode::CompilationError;
-                                }
-                            };
+                            let sub_tokens =
+                                match techscript_lexer::lex(&sub_content, &mut sub_reporter) {
+                                    Ok(t) => t,
+                                    Err(e) => {
+                                        eprintln!(
+                                            "Lexer errors in {}: {:?}",
+                                            sub_path.display(),
+                                            e
+                                        );
+                                        return ExitCode::CompilationError;
+                                    }
+                                };
+                            let sub_prog =
+                                match techscript_parser::parse(&sub_tokens, &mut sub_reporter) {
+                                    Ok(p) => p,
+                                    Err(e) => {
+                                        eprintln!(
+                                            "Syntax parsing error in {}: {:?}",
+                                            sub_path.display(),
+                                            e
+                                        );
+                                        return ExitCode::CompilationError;
+                                    }
+                                };
                             if let Err(e) = interpreter.interpret(&sub_prog) {
-                                eprintln!("Runtime Evaluation Error in {}: {:?}", sub_path.display(), e);
+                                eprintln!(
+                                    "Runtime Evaluation Error in {}: {:?}",
+                                    sub_path.display(),
+                                    e
+                                );
                                 return ExitCode::Failure;
                             }
                         }

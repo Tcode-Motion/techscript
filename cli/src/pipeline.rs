@@ -384,33 +384,38 @@ impl CompilationPipeline {
                 })?;
                 // Run using VM with active runtime capability policy
                 let rt_cfg = self.runtime_config.clone().unwrap_or_default();
-                techscript_vm::run_with_config_and_span(bytecode.clone(), rt_cfg).map_err(|(e, span)| {
-                    let code = match &e {
-                        techscript_vm::VMError::DivisionByZero => {
-                            techscript_errors::ErrorCode::E1010
-                        }
-                        techscript_vm::VMError::TypeError(_) => techscript_errors::ErrorCode::E1011,
-                        techscript_vm::VMError::StackOverflow(_) => {
-                            techscript_errors::ErrorCode::E1020
-                        }
-                        _ => techscript_errors::ErrorCode::E1011,
-                    };
-                    let raw_msg = match &e {
-                        techscript_vm::VMError::TypeError(msg) => msg.clone(),
-                        _ => e.to_string(),
-                    };
-                    let diag = techscript_errors::Diagnostic::new(
-                        techscript_errors::DiagnosticLevel::Error,
-                        code,
-                        raw_msg,
-                        span.unwrap_or_else(techscript_common::Span::dummy),
-                    );
-                    let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
-                    let renderer =
-                        crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
-                    renderer.emit(&rich);
-                    anyhow::anyhow!("VM Runtime Error: {}", e)
-                })
+                techscript_vm::run_with_config_and_span(bytecode.clone(), rt_cfg).map_err(
+                    |(e, span)| {
+                        let code = match &e {
+                            techscript_vm::VMError::DivisionByZero => {
+                                techscript_errors::ErrorCode::E1010
+                            }
+                            techscript_vm::VMError::TypeError(_) => {
+                                techscript_errors::ErrorCode::E1011
+                            }
+                            techscript_vm::VMError::StackOverflow(_) => {
+                                techscript_errors::ErrorCode::E1020
+                            }
+                            _ => techscript_errors::ErrorCode::E1011,
+                        };
+                        let raw_msg = match &e {
+                            techscript_vm::VMError::TypeError(msg) => msg.clone(),
+                            _ => e.to_string(),
+                        };
+                        let diag = techscript_errors::Diagnostic::new(
+                            techscript_errors::DiagnosticLevel::Error,
+                            code,
+                            raw_msg,
+                            span.unwrap_or_else(techscript_common::Span::dummy),
+                        );
+                        let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                        let renderer = crate::diagnostics::DiagnosticRenderer::auto_detect(
+                            &self.source_manager,
+                        );
+                        renderer.emit(&rich);
+                        anyhow::anyhow!("VM Runtime Error: {}", e)
+                    },
+                )
             }
             ExecutionBackend::Interpreter => {
                 // Bridge to tree-walking interpreter
@@ -472,8 +477,9 @@ impl CompilationPipeline {
                             span.unwrap_or_else(techscript_common::Span::dummy),
                         );
                         let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
-                        let renderer =
-                            crate::diagnostics::DiagnosticRenderer::auto_detect(&self.source_manager);
+                        let renderer = crate::diagnostics::DiagnosticRenderer::auto_detect(
+                            &self.source_manager,
+                        );
                         renderer.emit(&rich);
                         Err(anyhow::anyhow!("Interpreter Runtime Error: {}", message))
                     }
@@ -622,7 +628,9 @@ fn resolve_local_imports(
                 .join(std::path::MAIN_SEPARATOR_STR);
             let candidate = base_dir.join(format!("{}.txs", rel));
             if candidate.exists() {
-                let canon = candidate.canonicalize().unwrap_or_else(|_| candidate.clone());
+                let canon = candidate
+                    .canonicalize()
+                    .unwrap_or_else(|_| candidate.clone());
                 if visited.insert(canon.clone()) {
                     if let Ok(src) = std::fs::read_to_string(&candidate) {
                         if let Ok(toks) = techscript_lexer::lex(&src, reporter) {
@@ -665,11 +673,8 @@ fn resolve_local_imports(
                                         other => new_statements.push(other),
                                     }
                                 }
-                                let mod_map = Expression::Map(MapExpr::new(
-                                    next_id(),
-                                    map_entries,
-                                    imp.span,
-                                ));
+                                let mod_map =
+                                    Expression::Map(MapExpr::new(next_id(), map_entries, imp.span));
                                 let var_decl = VarDecl::new(
                                     next_id(),
                                     Pattern::Single(Ident::new(bind_name, imp.span)),

@@ -178,12 +178,7 @@ impl VMValue {
         } else if let Some(i) = self.as_int_inline() {
             RuntimeValue::Int(i)
         } else if let Some(fn_idx) = self.as_fn_ref() {
-            RuntimeValue::Str(
-                func_names
-                    .get(fn_idx as usize)
-                    .cloned()
-                    .unwrap_or_default(),
-            )
+            RuntimeValue::Str(func_names.get(fn_idx as usize).cloned().unwrap_or_default())
         } else if let Some(idx) = self.as_obj() {
             heap.get(idx).clone()
         } else {

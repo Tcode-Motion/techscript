@@ -49,7 +49,11 @@ impl CapabilityPolicy {
         let canon_root = canonicalize_with_nonexistent(&project_root);
         let has_fs = caps.contains(&Capability::FileSystem);
         Self {
-            read_roots: if has_fs { vec![canon_root.clone()] } else { Vec::new() },
+            read_roots: if has_fs {
+                vec![canon_root.clone()]
+            } else {
+                Vec::new()
+            },
             allow_all_read: false,
             write_roots: if has_fs { vec![canon_root] } else { Vec::new() },
             allow_all_write: false,
@@ -315,14 +319,16 @@ pub type CallableInvoker = dyn Fn(
     &mut RuntimeContext,
     &crate::value::RuntimeValue,
     Vec<crate::value::RuntimeValue>,
-) -> Result<crate::value::RuntimeValue, crate::error::RuntimeError>;
+)
+    -> Result<crate::value::RuntimeValue, crate::error::RuntimeError>;
 
 /// Callback type allowing `thread.spawn` to launch a function on a fresh engine thread.
-pub type ThreadSpawner = dyn Fn(
-    &mut RuntimeContext,
-    &crate::value::RuntimeValue,
-    Vec<crate::value::SharedValue>,
-) -> Result<std::thread::JoinHandle<Result<(), String>>, crate::error::RuntimeError>;
+pub type ThreadSpawner =
+    dyn Fn(
+        &mut RuntimeContext,
+        &crate::value::RuntimeValue,
+        Vec<crate::value::SharedValue>,
+    ) -> Result<std::thread::JoinHandle<Result<(), String>>, crate::error::RuntimeError>;
 
 /// The state execution context passed through compiler interpreters.
 pub struct RuntimeContext {

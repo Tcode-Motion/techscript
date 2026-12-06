@@ -31,20 +31,22 @@ pub fn execute(code: Option<&str>, iterations: u64) -> ExitCode {
             return ExitCode::IoError;
         }
         let cli_cfg = crate::config::CliConfig::default();
-        let config_mgr = match crate::config::ConfigManager::load(Some(&current_dir), None, &cli_cfg) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("Config error: {}", e);
-                return ExitCode::IoError;
-            }
-        };
-        let cache = match crate::cache::BuildCache::load(&current_dir.join("build").join(".tsc-cache")) {
-            Ok(c) => c,
-            Err(e) => {
-                eprintln!("Cache error: {}", e);
-                return ExitCode::IoError;
-            }
-        };
+        let config_mgr =
+            match crate::config::ConfigManager::load(Some(&current_dir), None, &cli_cfg) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Config error: {}", e);
+                    return ExitCode::IoError;
+                }
+            };
+        let cache =
+            match crate::cache::BuildCache::load(&current_dir.join("build").join(".tsc-cache")) {
+                Ok(c) => c,
+                Err(e) => {
+                    eprintln!("Cache error: {}", e);
+                    return ExitCode::IoError;
+                }
+            };
         let artifacts = crate::artifacts::ArtifactManager::new(&current_dir);
         let events = crate::events::EventBus::new();
         let logger = crate::logging::Logger::new(

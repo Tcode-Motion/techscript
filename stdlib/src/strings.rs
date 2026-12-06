@@ -249,9 +249,9 @@ impl StdlibRegistry {
                     let num = args[0].try_into_float()?;
                     let decimals = args[1].try_into_int()?.max(0) as usize;
                     let sep = args[2].try_into_string()?;
-                    Ok(RuntimeValue::Str(techscript_runtime::format::format_number(
-                        num, decimals, &sep,
-                    )))
+                    Ok(RuntimeValue::Str(
+                        techscript_runtime::format::format_number(num, decimals, &sep),
+                    ))
                 },
             }),
         );

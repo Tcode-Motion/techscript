@@ -141,11 +141,9 @@ impl VM {
                     )
                 })?;
             }
-            sub_vm.frames.push(CallFrame::with_upvalues(
-                target_idx as u32,
-                0,
-                upvalues,
-            ));
+            sub_vm
+                .frames
+                .push(CallFrame::with_upvalues(target_idx as u32, 0, upvalues));
             sub_vm.running = true;
             sub_vm.execute_loop().map_err(|e| {
                 techscript_runtime::error::RuntimeError::new(
@@ -238,11 +236,9 @@ impl VM {
                     .into_iter()
                     .map(|sv| Rc::new(std::cell::RefCell::new(sv.into_runtime())))
                     .collect();
-                sub_vm.frames.push(CallFrame::with_upvalues(
-                    target_idx as u32,
-                    0,
-                    upvalues,
-                ));
+                sub_vm
+                    .frames
+                    .push(CallFrame::with_upvalues(target_idx as u32, 0, upvalues));
                 sub_vm.running = true;
                 sub_vm.execute_loop().map(|_| ()).map_err(|e| e.to_string())
             }))

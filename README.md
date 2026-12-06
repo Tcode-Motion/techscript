@@ -113,9 +113,9 @@ curl -fsSL https://raw.githubusercontent.com/Tcode-Motion/techscript/main/script
 
 | Package | Download |
 |---------|----------|
-| Windows Setup Wizard | [TechScript_Setup.exe](releases/current/TechScript_Setup.exe) — [GitHub Releases](https://github.com/Tcode-Motion/techscript/releases/latest) |
-| Portable Archive | [TechScript_Portable.zip](releases/current/TechScript_Portable.zip) |
-| SHA256 Checksums | [SHA256SUMS.txt](releases/current/SHA256SUMS.txt) |
+| Windows Setup Wizard | [TechScript_Setup.exe](https://github.com/Tcode-Motion/techscript/releases/latest) — [GitHub Releases](https://github.com/Tcode-Motion/techscript/releases/latest) |
+| Portable Archive | [TechScript_Portable.zip](https://github.com/Tcode-Motion/techscript/releases/latest) |
+| SHA256 Checksums | [SHA256SUMS.txt](https://github.com/Tcode-Motion/techscript/releases/latest) |
 
 **Docker**
 ```bash
@@ -274,7 +274,7 @@ flowchart LR
 
 | Download | Link |
 |----------|------|
-| Release APK (v2.0.2) | [TechScript-AppForge-v2.0.0-release.apk](dist/TechScript-AppForge-v2.0.0-release.apk) |
+| Release APK (v2.0.2) | [TechScript-AppForge-v2.0.0-release.apk](https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/TechScript-AppForge-v2.0.0-release.apk) |
 | GitHub Releases | [Direct APK Download](https://github.com/Tcode-Motion/techscript/releases/download/v2.0.0/TechScript-AppForge-v2.0.0-release.apk) |
 
 ### Real Device Screenshots (Android 14 / 16)
@@ -331,8 +331,8 @@ when OpenLab is tapped:
 
 | Registry | Publisher | Extension ID | VSIX Package | Listing |
 | :--- | :---: | :---: | :--- | :--- |
-| **VS Code Marketplace** | `tanmoy` | `tanmoy.techscript` | [techscript-vscode-2.0.3.vsix](releases/current/techscript-vscode-2.0.3.vsix) | [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tanmoy.techscript) |
-| **Open VSX Registry** | `Tcode-Motion` | `Tcode-Motion.techscript` | [techscript-openvsx-2.0.4.vsix](releases/current/techscript-openvsx-2.0.4.vsix) | [Open VSX Registry](https://open-vsx.org/extension/Tcode-Motion/techscript) |
+| **VS Code Marketplace** | `tanmoy` | `tanmoy.techscript` | [techscript-vscode-2.0.3.vsix](https://marketplace.visualstudio.com/items?itemName=tanmoy.techscript) | [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=tanmoy.techscript) |
+| **Open VSX Registry** | `Tcode-Motion` | `Tcode-Motion.techscript` | [techscript-openvsx-2.0.4.vsix](https://open-vsx.org/extension/Tcode-Motion/techscript) | [Open VSX Registry](https://open-vsx.org/extension/Tcode-Motion/techscript) |
 
 > **Features:** LSP diagnostics, intelligent completion, semantic highlighting, colon auto-indent, canonical snippets, one-click build & run
 

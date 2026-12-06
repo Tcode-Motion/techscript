@@ -58,7 +58,10 @@ say json.stringify(m)
 "#;
     let (vm_out, int_out) = run_both(src, &[]);
     assert_eq!(vm_out, int_out);
-    assert_eq!(vm_out, "z:1\na:2\nm:3\nb:4\n{\"z\":1,\"a\":2,\"m\":3,\"b\":4}\n");
+    assert_eq!(
+        vm_out,
+        "z:1\na:2\nm:3\nb:4\n{\"z\":1,\"a\":2,\"m\":3,\"b\":4}\n"
+    );
 }
 
 #[test]

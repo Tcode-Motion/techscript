@@ -21,6 +21,7 @@ pub mod profiler;
 pub mod progress;
 pub mod project;
 pub mod scheduler;
+pub mod selfhost_tbc;
 pub mod templates;
 pub mod theme;
 pub mod watch;
@@ -98,6 +99,18 @@ pub enum Commands {
         /// Show debug execution steps
         #[arg(long)]
         debug: bool,
+
+        /// Debugger: pause at this source line (repeatable; interpreter backend)
+        #[arg(long = "break", value_name = "LINE")]
+        break_at: Vec<usize>,
+
+        /// Debugger: trace every executed statement (interpreter backend)
+        #[arg(long)]
+        trace: bool,
+
+        /// Debugger: restrict the trace to a source line range, e.g. 3-9
+        #[arg(long = "trace-range", value_name = "START-END")]
+        trace_range: Option<String>,
 
         /// Flag to indicate double-click execution from file manager
         #[arg(long = "double-click")]

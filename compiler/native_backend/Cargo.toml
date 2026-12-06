@@ -1,0 +1,31 @@
+[package]
+name = "techscript_native_backend"
+version = "2.6.0"
+license = "Apache-2.0"
+edition = "2021"
+description = "Cranelift JIT native backend for TechScript 2.0 (lowers the compiler IR to machine code)"
+
+[dependencies]
+techscript_common = { path = "../common" }
+techscript_ast = { path = "../ast" }
+techscript_syntax = { path = "../syntax" }
+techscript_ir = { path = "../ir" }
+techscript_runtime = { path = "../../runtime/runtime" }
+techscript_vm = { path = "../../runtime/vm" }
+techscript_stdlib = { path = "../../stdlib" }
+techscript_builtins = { path = "../../runtime/builtins" }
+serde = { workspace = true }
+indexmap = { workspace = true }
+cranelift-jit = "0.138"
+cranelift-module = "0.138"
+cranelift-codegen = "0.138"
+cranelift-frontend = "0.138"
+cranelift-native = "0.138"
+libc = "0.2"
+
+[dev-dependencies]
+techscript_errors = { path = "../errors" }
+techscript_lexer = { path = "../lexer" }
+techscript_parser = { path = "../parser" }
+techscript_semantic = { path = "../semantic" }
+techscript_optimizer = { path = "../optimizer" }

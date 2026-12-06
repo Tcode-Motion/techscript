@@ -63,6 +63,8 @@ pub struct CompilationResult {
     pub file_id: FileId,
     pub path: PathBuf,
     pub bytecode: Option<BytecodeModule>,
+    /// The optimized IR module, retained for the native (Cranelift) backend.
+    pub ir_module: Option<techscript_ir::Module>,
     pub diagnostics: Vec<RichDiagnostic>,
     pub duration: Duration,
     pub from_cache: bool,
@@ -77,6 +79,9 @@ pub struct CompilationPipeline {
     pub logger: Logger,
     pub profiler: TimingProfiler,
     pub runtime_config: Option<techscript_runtime::context::RuntimeConfig>,
+    /// Optional interpreter debug session (trace / breakpoints / REPL).
+    /// Only consumed by the interpreter backend branch of `execute`.
+    pub debug_config: Option<techscript_interpreter::DebugConfig>,
 }
 
 impl CompilationPipeline {
@@ -98,6 +103,7 @@ impl CompilationPipeline {
             logger,
             profiler,
             runtime_config: None,
+            debug_config: None,
         }
     }
 
@@ -129,7 +135,7 @@ impl CompilationPipeline {
                 return Ok(CompilationResult {
                     file_id: fid,
                     path: path.to_path_buf(),
-                    bytecode: None,
+                    bytecode: None, ir_module: None,
                     diagnostics: rich_diags,
                     duration: start.elapsed(),
                     from_cache: false,
@@ -158,7 +164,7 @@ impl CompilationPipeline {
                 return Ok(CompilationResult {
                     file_id: fid,
                     path: path.to_path_buf(),
-                    bytecode: None,
+                    bytecode: None, ir_module: None,
                     diagnostics: rich_diags,
                     duration: start.elapsed(),
                     from_cache: false,
@@ -193,7 +199,7 @@ impl CompilationPipeline {
                 return Ok(CompilationResult {
                     file_id: fid,
                     path: path.to_path_buf(),
-                    bytecode: None,
+                    bytecode: None, ir_module: None,
                     diagnostics: rich_diags,
                     duration: start.elapsed(),
                     from_cache: false,
@@ -225,7 +231,7 @@ impl CompilationPipeline {
             return Ok(CompilationResult {
                 file_id: fid,
                 path: path.to_path_buf(),
-                bytecode: None,
+                bytecode: None, ir_module: None,
                 diagnostics: rich_diags,
                 duration: start.elapsed(),
                 from_cache: false,
@@ -262,6 +268,8 @@ impl CompilationPipeline {
                 duration: opt_dur,
             });
 
+        let ir_module = module.clone();
+
         // Stage 6: Bytecode Compilation
         self.events
             .emit(&crate::events::CompilationEvent::BeforeBytecode { path });
@@ -279,12 +287,15 @@ impl CompilationPipeline {
                 duration: bc_dur,
             });
 
-        // Stage 7: LLVM Native Compilation (if requested)
+        // Stage 7: Native Compilation (if requested)
         if opts.backend == ExecutionBackend::Native {
+            // The Cranelift native backend compiles the retained IR module at
+            // execution time (see `execute`), so there is nothing to emit
+            // here. The LLVM AOT object emission below only applies when the
+            // optional `llvm` feature is enabled (used by `tsc build`).
             #[cfg(not(feature = "llvm"))]
             {
-                eprintln!("{}", "Warning: Native compilation requires system LLVM toolchain dependencies (clang/LLVM). This compiler driver was compiled without LLVM features. Fallback VM bytecode execution is recommended.".yellow().bold());
-                return Err(anyhow::anyhow!("Native compilation is unavailable because compiler LLVM features are disabled."));
+                let _ = &module;
             }
 
             #[cfg(feature = "llvm")]
@@ -332,6 +343,7 @@ impl CompilationPipeline {
             file_id: fid,
             path: path.to_path_buf(),
             bytecode: Some(bytecode_module),
+            ir_module: Some(ir_module),
             diagnostics: rich_diags,
             duration,
             from_cache: false,
@@ -432,10 +444,11 @@ impl CompilationPipeline {
                 let checked = techscript_semantic::analyze(program, &mut rep)
                     .map_err(|_| anyhow::anyhow!("Interpreter semantic analysis error"))?;
                 let rt_cfg = self.runtime_config.clone().unwrap_or_default();
+                let debug_cfg = self.debug_config.clone();
                 let interp_res = std::thread::Builder::new()
                     .stack_size(16 * 1024 * 1024)
                     .spawn(move || {
-                        techscript_interpreter::interpret_with_config(checked, rt_cfg)
+                        techscript_interpreter::interpret_with_debug(checked, rt_cfg, debug_cfg)
                             .map(|v| {
                                 if v == RuntimeValue::Null {
                                     None
@@ -486,56 +499,57 @@ impl CompilationPipeline {
                 }
             }
             ExecutionBackend::Native => {
-                #[cfg(feature = "llvm")]
-                {
-                    let content = std::fs::read_to_string(&result.path)?;
-                    let mut reporter = techscript_errors::DiagnosticReporter::new();
-                    let tokens = techscript_lexer::lex(&content, &mut reporter)
-                        .map_err(|e| anyhow::anyhow!("Lexer error: {:?}", e))?;
-                    let program = techscript_parser::parse(&tokens, &mut reporter)
-                        .map_err(|e| anyhow::anyhow!("Parser error: {:?}", e))?;
-                    let checked = techscript_semantic::analyze(program, &mut reporter)
-                        .map_err(|e| anyhow::anyhow!("Semantic error: {:?}", e))?;
-                    let lowered = techscript_ir::lower(&checked.program, "main");
-                    let mut module = lowered.module;
-
-                    let opt_level = match opts.profile {
-                        BuildProfile::Debug => {
-                            techscript_llvm_backend::LLVMCodeGenOptLevel::LLVMCodeGenLevelNone
-                        }
-                        BuildProfile::Release => {
-                            techscript_llvm_backend::LLVMCodeGenOptLevel::LLVMCodeGenLevelDefault
-                        }
-                        BuildProfile::ReleaseFast => {
-                            techscript_llvm_backend::LLVMCodeGenOptLevel::LLVMCodeGenLevelAggressive
-                        }
-                        BuildProfile::ReleaseSmall => {
-                            techscript_llvm_backend::LLVMCodeGenOptLevel::LLVMCodeGenLevelDefault
-                        }
-                    };
-
-                    let llvm_opts = techscript_llvm_backend::LLVMBackendOptions {
-                        target_triple: get_host_target_triple(),
-                        opt_level,
-                        debug_symbols: false,
-                    };
-
-                    unsafe {
-                        let mut jit = techscript_llvm_backend::jit::LLVMJitEngine::new()
-                            .map_err(|e| anyhow::anyhow!("Failed to init JIT: {}", e))?;
-                        jit.compile(&module, &llvm_opts)
-                            .map_err(|e| anyhow::anyhow!("JIT Compile Error: {}", e))?;
-                        let res_code = jit
-                            .execute("main")
-                            .map_err(|e| anyhow::anyhow!("JIT Execution Error: {}", e))?;
-                        Ok(RuntimeValue::Int(res_code))
+                // Cranelift JIT over the retained IR module. Modules using
+                // constructs the native backend does not implement yet fall
+                // back to the VM as a whole (never a partial native run).
+                let module = result.ir_module.as_ref().ok_or_else(|| {
+                    anyhow::anyhow!("Cannot execute compiled unit: Compilation failed.")
+                })?;
+                let rt_cfg = self.runtime_config.clone().unwrap_or_default();
+                match techscript_native_backend::execute_module(module, rt_cfg) {
+                    Ok(v) => Ok(v),
+                    Err(techscript_native_backend::NativeError::Unsupported(reasons)) => {
+                        eprintln!(
+                            "Note: native backend does not support this program yet ({}); running on the VM instead.",
+                            reasons.join("; ")
+                        );
+                        let vm_opts = PipelineOptions {
+                            backend: ExecutionBackend::Vm,
+                            ..opts.clone()
+                        };
+                        self.execute(result, &vm_opts)
                     }
-                }
-                #[cfg(not(feature = "llvm"))]
-                {
-                    Err(anyhow::anyhow!(
-                        "JIT execution requires LLVM feature enabled."
-                    ))
+                    Err(techscript_native_backend::NativeError::Runtime(e)) => {
+                        let code = match e.kind {
+                            techscript_native_backend::NativeErrorKind::DivisionByZero => {
+                                techscript_errors::ErrorCode::E1010
+                            }
+                            techscript_native_backend::NativeErrorKind::TypeError => {
+                                techscript_errors::ErrorCode::E1011
+                            }
+                            techscript_native_backend::NativeErrorKind::StackOverflow => {
+                                techscript_errors::ErrorCode::E1020
+                            }
+                            techscript_native_backend::NativeErrorKind::Runtime => {
+                                techscript_errors::ErrorCode::E1011
+                            }
+                        };
+                        let diag = techscript_errors::Diagnostic::new(
+                            techscript_errors::DiagnosticLevel::Error,
+                            code,
+                            e.message.clone(),
+                            techscript_common::Span::dummy(),
+                        );
+                        let rich = RichDiagnostic::from_legacy(&diag, result.file_id);
+                        let renderer = crate::diagnostics::DiagnosticRenderer::auto_detect(
+                            &self.source_manager,
+                        );
+                        renderer.emit(&rich);
+                        Err(anyhow::anyhow!("Native Runtime Error: {}", e.message))
+                    }
+                    Err(techscript_native_backend::NativeError::Compile(m)) => {
+                        Err(anyhow::anyhow!("Native compilation failed: {}", m))
+                    }
                 }
             }
         }

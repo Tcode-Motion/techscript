@@ -1,6 +1,6 @@
 [package]
 name = "techscript_cli"
-version = "2.5.1"
+version = "2.6.0"
 license = "Apache-2.0"
 edition = "2021"
 description = "TechScript 2.0 compiler driver â€” the official tsc executable"
@@ -42,6 +42,7 @@ techscript_formatter = { path = "../tools/formatter" }
 techscript_linter = { path = "../tools/linter" }
 techscript_llvm_backend = { path = "../compiler/llvm_backend" }
 techscript_native_runtime = { path = "../runtime/native_runtime" }
+techscript_native_backend = { path = "../compiler/native_backend" }
 clap = { workspace = true }
 clap_complete = { workspace = true }
 colored = { workspace = true }

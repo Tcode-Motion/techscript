@@ -108,6 +108,7 @@ impl CompilationScheduler {
 
                                     // Lowering & Code Gen
                                     let mut bytecode = None;
+                                    let mut ir_module = None;
                                     if let Some(chk) = checked {
                                         let lowered = techscript_ir::lower(&chk.program, &pkg_name);
                                         for diag in &lowered.diagnostics {
@@ -126,6 +127,7 @@ impl CompilationScheduler {
                                                 techscript_optimizer::optimize(&mut m, &opt_ctx);
                                                 m
                                             };
+                                            ir_module = Some(optimized.clone());
                                             bytecode =
                                                 Some(techscript_bytecode::compile(&optimized));
                                         }
@@ -144,6 +146,7 @@ impl CompilationScheduler {
                                         file_id: fid,
                                         path: path.clone(),
                                         bytecode,
+                                        ir_module,
                                         diagnostics: diags,
                                         duration,
                                         from_cache: false,
@@ -153,6 +156,7 @@ impl CompilationScheduler {
                                     file_id: fid,
                                     path: path.clone(),
                                     bytecode: None,
+                                    ir_module: None,
                                     diagnostics: vec![crate::diagnostics::RichDiagnostic::error(
                                         format!("Failed to read file: {}", e),
                                     )],

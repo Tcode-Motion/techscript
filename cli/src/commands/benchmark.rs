@@ -214,8 +214,8 @@ pub fn execute(code: Option<&str>, iterations: u64) -> ExitCode {
         }
     };
 
-    // 3. Run LLVM JIT
-    print!("Executing via LLVM ORC JIT... ");
+    // 3. Run Cranelift JIT (native backend)
+    print!("Executing via Cranelift JIT... ");
     std::io::Write::flush(&mut std::io::stdout()).unwrap();
     let jit_time = match run_backend(ExecutionBackend::Native) {
         Ok(t) => {

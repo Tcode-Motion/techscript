@@ -187,8 +187,10 @@ pub fn execute(
         };
         pipeline.artifacts.write_build_manifest(&manifest)?;
 
-        // 5.5. Link Native binaries (if native)
-        if target_backend == ExecutionBackend::Native {
+        // 5.5. Link Native binaries (if native AOT via the LLVM feature).
+        // The default native backend is the Cranelift JIT used by `tsc run`;
+        // it produces no object files, so there is nothing to link.
+        if target_backend == ExecutionBackend::Native && cfg!(feature = "llvm") {
             for res in &results {
                 let name = res.path.file_stem().unwrap_or_default().to_string_lossy();
                 invoke_linker(&current_dir, &name)?;
@@ -223,7 +225,7 @@ pub fn execute(
         }
 
         let duration = start_time.elapsed();
-        let main_output = if target_backend == ExecutionBackend::Native {
+        let main_output = if target_backend == ExecutionBackend::Native && cfg!(feature = "llvm") {
             "build/bin/main.exe"
         } else {
             "build/bytecode/main.tsb"

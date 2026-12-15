@@ -1,4 +1,4 @@
-name: TechScript 2.5.1 Multi-Platform Release
+﻿name: TechScript 2.5.1 Multi-Platform Release
 
 on:
   push:
@@ -145,6 +145,7 @@ jobs:
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
+          etention-days: 1
           name: ${{ matrix.release_name }}
           path: ${{ matrix.release_name }}.${{ matrix.archive_ext }}
 
